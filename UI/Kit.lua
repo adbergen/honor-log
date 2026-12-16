@@ -461,6 +461,89 @@ function Kit:Bar(parent)
     return bar
 end
 
+-- Blizzard's own reputation colours: yellow while Neutral, green from Friendly up.
+local STANDING_COLORS = { [4] = { 0.9, 0.7, 0 }, [5] = { 0, 0.6, 0.1 } }
+local MAX_REP_REWARDS = 3 -- item names a tooltip line lists before "+N more"
+
+-- The standing, the amount and the games to every standing ahead with what each opens, for a table from
+-- HonorLog:GetBGReputation. Everything the strip has no room for.
+local function showReputationTip(owner, m)
+    local thousands = HonorLog.Rank.FormatNumber
+    GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
+    GameTooltip:AddLine(m.name, 1, 0.82, 0)
+    if m.into and m.span then
+        GameTooltip:AddLine(string.format(L["%s %s / %s"], m.standingName, thousands(m.into), thousands(m.span)), 1, 1, 1)
+    else
+        GameTooltip:AddLine(m.standingName, 1, 1, 1)
+    end
+    local grey = Kit.COLORS.grey
+    local ok, unlocks = pcall(HonorLog.GetReputationUnlocks, HonorLog, m.faction)
+    unlocks = ok and type(unlocks) == "table" and unlocks or {}
+    if #m.steps > 0 then GameTooltip:AddLine(" ") end
+    for _, step in ipairs(m.steps) do
+        local right = ""
+        if step.games then
+            right = step.games <= 1 and L["1 game"] or string.format(L["%d games"], step.games)
+        elseif step.remaining then
+            right = string.format(L["%s to go"], thousands(step.remaining))
+        end
+        GameTooltip:AddDoubleLine(step.name, right, 1, 0.82, 0, 1, 1, 1)
+        local names = unlocks[step.standing] or {}
+        if #names > 0 then
+            local text = table.concat(names, ", ", 1, math.min(#names, MAX_REP_REWARDS))
+            if #names > MAX_REP_REWARDS then text = text .. " " .. string.format(L["+%d more"], #names - MAX_REP_REWARDS) end
+            GameTooltip:AddLine(text, grey[1], grey[2], grey[3], true)
+        end
+    end
+    if not m.exalted then
+        GameTooltip:AddLine(" ")
+        if m.perGame then
+            GameTooltip:AddLine(string.format(m.sample == 1 and L["%s reputation in your last game"] or L["%s reputation a game, over your last %d games"],
+                thousands(m.perGame), m.sample), grey[1], grey[2], grey[3], true)
+        else
+            GameTooltip:AddLine(L["Play one game here and HonorLog measures what it pays."], grey[1], grey[2], grey[3], true)
+        end
+    end
+    local s = HonorLog.db and HonorLog.db.settings
+    if s and s.viewMode == "account" then
+        GameTooltip:AddLine(L["Reputation is this character's, also in the account view."], grey[1], grey[2], grey[3], true)
+    end
+    GameTooltip:Show()
+end
+
+-- A battleground's reputation on one line over a slim bar: the standing at the left, what the next one takes at
+-- the right. strip:SetReputation(m, withName) takes a table from HonorLog:GetBGReputation (nil hides the strip);
+-- withName puts the faction before the standing, where there is room. The tooltip has the rest. A Button, so a
+-- strip on top of something clickable can pass the click on.
+function Kit:ReputationStrip(parent, width)
+    local strip = CreateFrame("Button", nil, parent)
+    strip:SetSize(width, 24)
+    local right = math.min(130, math.floor(width * 0.66))
+    strip.honorLogNext = Kit:FixedText(strip, "grey", right)
+    strip.honorLogNext:SetPoint("TOPRIGHT", strip, "TOPRIGHT", 0, 0)
+    strip.honorLogNext:SetJustifyH("RIGHT")
+    strip.honorLogStanding = Kit:FixedText(strip, "labelSmall", width - right - 2)
+    strip.honorLogStanding:SetPoint("TOPLEFT", strip, "TOPLEFT", 0, 0)
+    strip.honorLogBar = Kit:Bar(strip)
+    strip.honorLogBar:SetHeight(7)
+    strip.honorLogBar:SetPoint("BOTTOMLEFT", strip, "BOTTOMLEFT", 0, 1)
+    strip.honorLogBar:SetPoint("BOTTOMRIGHT", strip, "BOTTOMRIGHT", 0, 1)
+    function strip:SetReputation(m, withName)
+        self.honorLogModel = m
+        self:SetShown(m ~= nil)
+        if not m then return end
+        self.honorLogStanding:SetText(withName and string.format(L["%s: %s"], m.name, m.standingName) or m.standingName)
+        self.honorLogNext:SetText(HonorLog:ReputationNextText(m))
+        self.honorLogBar:SetValue01(m.fraction)
+        local c = STANDING_COLORS[math.min(m.standing, 5)] or STANDING_COLORS[4]
+        self.honorLogBar:SetBarColor(c[1], c[2], c[3])
+    end
+    strip:SetScript("OnEnter", function(self) if self.honorLogModel then showReputationTip(self, self.honorLogModel) end end)
+    strip:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    strip:Hide()
+    return strip
+end
+
 --------------------------------------------------------------------------------
 -- Rank ring
 --------------------------------------------------------------------------------
