@@ -1,5 +1,14 @@
 # Changelog
 
+## [2.0.1] - Unreleased
+
+### Added
+- **Battleground reputation.** Each card on the Battlegrounds tab shows your standing with that
+  battleground's faction, a bar, and how many games the next standing takes ("5 games to Revered"). Hover it
+  for the games to every standing up to Exalted and the gear each one opens for your class. The game report
+  shows the same line after a battleground. The number comes from the reputation your own last 20 games gave;
+  until you have played one, it says so instead of guessing.
+
 ## [2.0.0] - 2026-12-16
 
 HonorLog 2.0 is built for **WoW Forever** (client 1.60.1). TBC Anniversary stays on

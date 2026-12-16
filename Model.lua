@@ -636,6 +636,82 @@ function HonorLog:GetBattlegroundModel(bgType, scope)
     return m
 end
 
+local NEUTRAL, EXALTED = 4, 8
+
+-- The player's standing with a battleground's own faction and the games to each standing still ahead:
+-- { bgType, faction, name, standing (4 Neutral .. 8 Exalted), standingName, into, span (reputation into the
+-- standing and its size; nil when the client withholds them), fraction (0 to 1, for a bar), exalted, perGame
+-- and sample (the measured average and the games it rests on; nil with no game that gave any), steps }.
+-- steps, nearest first: { standing, name, remaining, games }; remaining and games are nil when unknown.
+-- Always the logged-in character's. nil for a battleground without a faction, or when the client cannot say.
+function HonorLog:GetBGReputation(bgType)
+    local faction = bgType and self:GetBGRepFaction(bgType)
+    local progress = faction and self:GetReputationProgress(faction)
+    if not progress then return nil end
+    local standing = math.min(EXALTED, math.max(NEUTRAL, progress.standing))
+    local m = { bgType = bgType, faction = faction, standing = standing, standingName = self.STANDING_NAMES[standing],
+        name = progress.name or (self.REP_FACTIONS and self.REP_FACTIONS[faction]) or self:GetBGDisplayName(bgType),
+        exalted = standing == EXALTED, steps = {} }
+    if m.exalted then
+        m.fraction = 1
+        return m
+    end
+    if progress.standing < NEUTRAL then
+        -- a faction not met yet starts at Neutral, the way a game's gain is measured
+        m.into, m.span = 0, self.STANDING_SPANS[NEUTRAL]
+    elseif progress.current and progress.floor and progress.ceiling and progress.ceiling > progress.floor then
+        m.into, m.span = math.max(0, progress.current - progress.floor), progress.ceiling - progress.floor
+    end
+    m.fraction = m.into and math.min(1, m.into / m.span) or 0
+    local perGame, sample = self:GetRepPerGame(faction)
+    if perGame and perGame > 0 then m.perGame, m.sample = perGame, sample end
+    local remaining = m.into and math.max(0, m.span - m.into)
+    for s = standing + 1, EXALTED do
+        local step = { standing = s, name = self.STANDING_NAMES[s], remaining = remaining }
+        if remaining and m.perGame then step.games = math.ceil(remaining / m.perGame) end
+        m.steps[#m.steps + 1] = step
+        remaining = remaining and remaining + (self.STANDING_SPANS[s] or 0)
+    end
+    return m
+end
+
+-- What the next standing takes, in a few words: "5 games to Revered", "Play one to measure", or "" when there
+-- is nothing to say (Exalted, or the client withholds the numbers).
+function HonorLog:ReputationNextText(m)
+    local step = m and m.steps[1]
+    if not step or not step.remaining then return "" end
+    if not step.games then return L["Play one to measure"] end
+    if step.games <= 1 then return string.format(L["1 game to %s"], step.name) end
+    return string.format(L["%d games to %s"], step.games, step.name)
+end
+
+-- The reputation gear a faction sells the player's class, by the standing that opens it: { [standing] = { name, ... } },
+-- best item level first. The same item sold at several levels is named once.
+function HonorLog:GetReputationUnlocks(faction)
+    local rows = {}
+    for _, row in ipairs(self:GetPickerItems({ class = playerClass(), keepGoals = true })) do
+        local rep = row.data.rep
+        if rep and rep.faction == faction and rep.standing and row.name then rows[#rows + 1] = row end
+    end
+    table.sort(rows, function(a, b)
+        local la, lb = a.data.ilvl or 0, b.data.ilvl or 0
+        if la ~= lb then return la > lb end
+        if a.name ~= b.name then return a.name < b.name end
+        return a.itemID < b.itemID
+    end)
+    local out, seen = {}, {}
+    for _, row in ipairs(rows) do
+        local standing = row.data.rep.standing
+        local key = standing .. ":" .. row.name
+        if not seen[key] then
+            seen[key] = true
+            out[standing] = out[standing] or {}
+            table.insert(out[standing], row.name)
+        end
+    end
+    return out
+end
+
 -- The character's per-day honor store: { [dayKey] = honor }. Created the first time it is needed and filled
 -- once from the saved games' honor for the days it lacks. That back-fill knows battleground honor only
 -- (world honor was never saved per day), except today, which takes the honor log's total.

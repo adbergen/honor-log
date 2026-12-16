@@ -1,7 +1,8 @@
 -- HonorLog Battlegrounds screen
--- The fourth screen of the full window: a card per battleground (the record and what a game there is worth),
+-- The fourth screen of the full window: a card per battleground (the record, what a game there is worth and the
+-- reputation with its faction),
 -- the honor of each of the last seven days, the win rate by time of day, and the table of every recorded game
--- with filters and export. Every number comes from Model.lua (GetBattlegroundModel, GetHonorByDay,
+-- with filters and export. Every number comes from Model.lua (GetBattlegroundModel, GetBGReputation, GetHonorByDay,
 -- GetWinRateByHour, DescribeRankPoints, DescribeHonor) and Data.lua (GetHistory, FormatDuration); this file only
 -- lays them out. Each part guards its own reads, so one failing part leaves the rest drawn, and all the work
 -- happens in the screen's Refresh: nothing runs per frame.
@@ -25,7 +26,7 @@ local safe, color, commas, showTooltip = Vendors.safe, Vendors.color, Vendors.co
 
 local PANEL_W, PANEL_H = 868, 490
 local GAP = 8
-local CARD_H, BAND2_H = 132, 120
+local CARD_H, BAND2_H = 164, 120
 local BAND3_H = PANEL_H - CARD_H - BAND2_H - 2 * GAP
 local DAYS_W = 520
 local HOURS_W = PANEL_W - DAYS_W - GAP
@@ -183,6 +184,11 @@ local function buildCard(parent, bgType, index, count, onClick)
     end
     c.rank = Kit:FixedText(face, "grey", CARD_INNER)
     c.rank:SetPoint("TOPLEFT", face, "TOPLEFT", 10, -118)
+    -- the reputation shows with or without games: the standing is the client's, only the rate needs games
+    c.rep = Kit:ReputationStrip(face, CARD_INNER)
+    c.rep:SetPoint("TOPLEFT", face, "TOPLEFT", 10, -134)
+    c.rep:SetFrameLevel(base + 6)
+    c.rep:SetScript("OnClick", function() onClick(bgType) end)
 
     c.button:SetScript("OnClick", function() onClick(bgType) end)
     c.button:SetScript("OnEnter", function(self)
@@ -210,6 +216,7 @@ local function refreshCard(c, chosenBg)
     c.fullName = m and str(m.name) or str(safe(HonorLog.GetBGDisplayName, HonorLog, c.bgType)) or c.bgType
     c.name:SetText(c.fullName)
     c.heldText:SetText(m and tostring(num(m.marksHeld) or 0) or "")
+    c.rep:SetReputation(safe(HonorLog.GetBGReputation, HonorLog, c.bgType))
     local played = m and num(m.played) or 0
     local has = played > 0
     c.none:SetShown(not has)
@@ -622,6 +629,20 @@ local function create(parent)
     end
     root.honorLogParts = { cards = cards, days = days, hours = hours, games = games }
     return root
+end
+
+-- Reputation moved (a hand-in, a kill): redraw the open tab. The client sends the event in bursts, so one
+-- redraw answers all of them.
+local REP_REDRAW_DELAY = 0.5
+local repRedraw = false
+local function open() return Window.current == "battlegrounds" and Window:IsShown() end
+function BgScreen:OnReputationChanged()
+    if repRedraw or not open() then return end
+    repRedraw = true
+    C_Timer.After(REP_REDRAW_DELAY, function()
+        repRedraw = false
+        if open() then Window:RefreshCurrent() end
+    end)
 end
 
 Window:RegisterScreen({ key = "battlegrounds", title = L["Battlegrounds"], order = 4, create = create })
