@@ -1,6 +1,6 @@
 # Changelog
 
-## [2.0.1] - Unreleased
+## [2.0.1] - 2026-12-18
 
 ### Added
 - **Battleground reputation.** Each card on the Battlegrounds tab shows your standing with that
