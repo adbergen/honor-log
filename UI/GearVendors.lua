@@ -284,9 +284,12 @@ local function bgOrder() return HonorLog.BG_ORDER or {} end
 
 -- The recommended view's columns (the star's is the stock table's): the item, its slot, why it is offered and
 -- when it can be bought. Widths in pixels; a text cut by its box carries its full sentence as a tooltip.
--- Two lines a row: the name across the text block, then the slot and the whole reason; the status in its own
--- column before the star.
-local REC_ROW_H = 40
+-- Three lines a row: the name across the text block, then the slot and the whole reason on up to two lines
+-- (design 3.2: a reason wraps rather than being cut; the full sentence is also the tooltip); the status in its
+-- own column before the star, up to three lines.
+local REC_ROW_H = 56
+local REC_WHY_LINES, REC_WHY_H = 2, 28
+local REC_STATUS_LINES = 3
 local REC_COL = {
     item = { x = 4, w = 366 }, text = { x = 32, w = 342 }, slot = { w = 60 }, status = { x = 378, w = 150 },
 }
@@ -319,11 +322,12 @@ local function reasonTip(e, byID)
 end
 
 GearVendors.ReasonTip = reasonTip
+GearVendors.REC_COL, GearVendors.REC_WHY_LINES = REC_COL, REC_WHY_LINES
 
--- The status column: every row that can be bought today says "Ready to purchase" (a buy-today alternative
+-- The status column: every row that can be bought today says "Ready to buy" (a buy-today alternative
 -- too: what makes it different is in its tooltip), else the engine's own sentence.
 local function statusText(e)
-    if e.buyable or e.now then return L["Ready to purchase"], true end
+    if e.buyable or e.now then return L["Ready to buy"], true end
     return str(e.status) or ""
 end
 
@@ -460,8 +464,14 @@ local function buildStock(root, handlers)
                 row.slot = fixedText(row.whyCell, "grey", REC_COL.slot.w)
                 row.slot:SetPoint("TOPRIGHT", row.whyCell, "TOPRIGHT", 0, -7)
                 row.slot:SetJustifyH("RIGHT")
-                row.why = fixedText(row.whyCell, "grey", REC_COL.text.w)
-                row.why:SetPoint("TOPLEFT", row.whyCell, "TOPLEFT", 0, -23)
+                -- the reason wraps to two lines instead of being cut
+                row.why = Kit:Text(row.whyCell, "grey")
+                row.why:SetWidth(REC_COL.text.w)
+                row.why:SetWordWrap(true)
+                row.why:SetMaxLines(REC_WHY_LINES)
+                row.why:SetJustifyV("TOP")
+                row.why:SetHeight(REC_WHY_H)
+                row.why:SetPoint("TOPLEFT", row.whyCell, "TOPLEFT", 0, -22)
                 row.whyCell:SetScript("OnEnter", function(self) showTooltip(self, self.tip) end)
                 row.whyCell:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
@@ -469,7 +479,11 @@ local function buildStock(root, handlers)
                 row.statusCell:SetPoint("LEFT", row, "LEFT", REC_COL.status.x, 0)
                 row.statusCell:SetSize(REC_COL.status.w, REC_ROW_H)
                 row.statusCell:EnableMouse(true)
-                row.status = fixedText(row.statusCell, "grey", REC_COL.status.w)
+                row.status = Kit:Text(row.statusCell, "grey")
+                row.status:SetWidth(REC_COL.status.w)
+                row.status:SetWordWrap(true)
+                row.status:SetMaxLines(REC_STATUS_LINES)
+                row.status:SetJustifyV("MIDDLE")
                 row.status:SetPoint("LEFT", row.statusCell, "LEFT", 0, 0)
                 row.statusCell:SetScript("OnEnter", function(self) showTooltip(self, self.tip) end)
                 row.statusCell:SetScript("OnLeave", function() GameTooltip:Hide() end)
