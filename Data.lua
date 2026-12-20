@@ -1470,6 +1470,7 @@ end
 -- standing is the reaction id (4 Neutral .. 8 Exalted; 0 for a faction the client has not met);
 -- current, floor and ceiling are the client's absolute numbers, so current - floor is the amount
 -- into the standing and ceiling - floor the standing's span. A number the client withholds is nil.
+-- name is the faction's name in the client's language.
 function HonorLog:GetReputationProgress(factionID)
     if not (C_Reputation and C_Reputation.GetFactionDataByID) then return nil end
     local ok, data = pcall(C_Reputation.GetFactionDataByID, factionID)
@@ -1482,6 +1483,7 @@ function HonorLog:GetReputationProgress(factionID)
         current = Util.num(data.currentStanding),
         floor = Util.num(data.currentReactionThreshold),
         ceiling = Util.num(data.nextReactionThreshold),
+        name = Util.str(data.name),
     }
 end
 
@@ -1507,7 +1509,8 @@ end
 
 local REP_SAMPLE = 20 -- newest games that recorded a faction
 
--- Average reputation per game with a faction over the newest games that recorded it, or nil.
+-- Average reputation per game with a faction over the newest games that recorded it, and how many games
+-- that is; nil with none.
 function HonorLog:GetRepPerGame(factionID)
     local history = self.db and self.db.char and self.db.char.history or {}
     local sum, n = 0, 0
@@ -1519,7 +1522,7 @@ function HonorLog:GetRepPerGame(factionID)
         end
     end
     if n == 0 then return nil end
-    return sum / n
+    return sum / n, n
 end
 
 --[[

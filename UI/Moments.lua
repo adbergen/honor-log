@@ -622,6 +622,19 @@ local function buildReport(state)
         p.markIcon:SetShown(true)
     end }
 
+    -- reputation: where the game's gain leaves the standing
+    local repSec = newSection(state, 24)
+    p.rep = repSec
+    p.repStrip = Kit:ReputationStrip(repSec, inner)
+    p.repStrip:SetPoint("TOPLEFT", repSec, "TOPLEFT", 0, 0)
+    track(state, p.repStrip)
+    fills[#fills + 1] = { repSec, function(record)
+        local rep = type(record.rep) == "table" and num(record.rep.gained)
+        local m = rep and rep > 0 and safe(HonorLog.GetBGReputation, HonorLog, record.bgType) or nil
+        p.repStrip:SetReputation(m, true)
+        if not m then repSec:Hide() end
+    end }
+
     -- highlight: one gold line, or none
     local light = newSection(state, 16)
     p.light = light

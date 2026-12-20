@@ -347,6 +347,7 @@ end
 
 function HonorLog:UPDATE_FACTION()
     self:RefreshRank()
+    if self.BattlegroundsScreen then self.BattlegroundsScreen:OnReputationChanged() end
 end
 
 function HonorLog:ZONE_CHANGED_NEW_AREA()

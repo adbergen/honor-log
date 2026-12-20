@@ -2,7 +2,7 @@
 ## Title: HonorLog
 ## Notes: Track WoW Forever battleground and world PvP stats, PvP rank and honor, and gear goals. Includes /honorlog probe, a diagnostic that records which PvP data the client gives addons.
 ## Author: adbergen
-## Version: 2.0.0-dev
+## Version: 2.1.0-dev
 ## SavedVariables: HonorLogDB
 ## SavedVariablesPerCharacter: HonorLogCharDB
 ## IconTexture: Interface\Icons\Spell_Holy_ChampionsBond

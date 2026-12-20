@@ -29,7 +29,23 @@
 - The saved data moves to version 3. The change only adds data, so going back to 2.0 keeps working and loses
   only the new summaries and weeks.
 
-## [2.0.0] - Unreleased
+## [2.0.2] - 2026-12-20
+
+### Fixed
+- **Getting the small tracker back.** Closing the small tracker with its button now says in chat how to
+  bring it back, and "Show Small Tracker" is in the minimap button's right-click menu and in the options
+  (Frame section). Until now `/honorlog mini` was the only way.
+
+## [2.0.1] - 2026-12-18
+
+### Added
+- **Battleground reputation.** Each card on the Battlegrounds tab shows your standing with that
+  battleground's faction, a bar, and how many games the next standing takes ("5 games to Revered"). Hover it
+  for the games to every standing up to Exalted and the gear each one opens for your class. The game report
+  shows the same line after a battleground. The number comes from the reputation your own last 20 games gave;
+  until you have played one, it says so instead of guessing.
+
+## [2.0.0] - 2026-12-16
 
 HonorLog 2.0 is built for **WoW Forever** (client 1.60.1). TBC Anniversary stays on
 1.2.3: if you play TBC, keep that version.
@@ -69,7 +85,7 @@ HonorLog 2.0 is built for **WoW Forever** (client 1.60.1). TBC Anniversary stays
   games, honor, rank points and marks; what to do next; your next goal; and your recent games. It opens
   with `/honorlog`, the minimap button, a key binding (Key Bindings, AddOns) or the addon menu. The
   small frame stays as the in-battleground tracker (`/honorlog mini`).
-- **Data layer for the new window** (nothing visible yet): today's numbers, advice, the season's
+- **The data behind the window**: today's numbers, advice, the season's
   week-by-week cap schedule, a table of the 14 ranks with what each unlocks, why each game paid what it
   did, vendor lists with each vendor's stock and sets, per-battleground summaries, honor by day, win rate
   by time of day, and events other addons can listen to (`HonorLog_GameRecorded`, `HonorLog_RankUp`,
