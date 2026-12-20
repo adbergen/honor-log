@@ -27,7 +27,7 @@ local TOPICS = {
     { L["Marks"], L["Marks of Honor come from battlegrounds, one kind for each. HonorLog counts the marks you hold, in your bags and bank, and the marks each game gave."] },
     { L["Rank Points"], L["Rank Points fill your PvP rank. The game sets a weekly cap on your rank, and the cap rises each rank week. The Rank plan shows what is left to earn."] },
     { L["Reputation"], L["Each battleground has its own faction. HonorLog reads your reputation with it from the game and shows the standing, such as Honored, and how much is left to the next one."] },
-    { L["Estimates"], L["Numbers that say about, such as about 10 games, and ready dates are estimates. They use the average of your saved games, so they get better as you play."] },
+    { L["Estimates"], L["Numbers marked \"about\", such as \"about 10 games\", and ready dates are estimates. They use the average of your saved games, so they get better as you play."] },
     { L["What is saved"], L["HonorLog saves your games, kills, goals and settings on this computer, in the game's own saved data. Some of it belongs to each character and some to your account."] },
     { L["What is shared"], L["Nothing leaves your computer. HonorLog sends your data to no one."] },
 }

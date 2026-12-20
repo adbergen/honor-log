@@ -288,10 +288,22 @@ local function buildGoal(col)
     g.rows = Kit:Rows(list, GOAL_ROW_HEIGHT, function(row)
         row.mark = Kit:MarkIcon(row, 14)
         row.mark:SetPoint("LEFT", row, "LEFT", 0, 0)
-        row.label = Kit:Text(row, "labelSmall")
+        row.label = Kit:FixedText(row, "labelSmall", GOAL_WIDTH - 28)
         row.value = Kit:Text(row, "value")
         row.value:SetPoint("RIGHT", row, "RIGHT", 0, 0)
         row.value:SetJustifyH("RIGHT")
+        -- the full label, when the cut one hides part of it
+        row.tip = CreateFrame("Button", nil, row)
+        row.tip:SetAllPoints(row.label)
+        row.tip:SetFrameLevel((num(row:GetFrameLevel()) or 0) + 10)
+        row.tip:SetScript("OnEnter", function(self)
+            if self.honorLogText then
+                GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+                GameTooltip:SetText(self.honorLogText)
+                GameTooltip:Show()
+            end
+        end)
+        row.tip:SetScript("OnLeave", function() GameTooltip:Hide() end)
     end, function(row, entry)
         row.label:ClearAllPoints()
         if entry.bg then
@@ -302,9 +314,16 @@ local function buildGoal(col)
             row.mark:Hide()
             row.label:SetPoint("LEFT", row, "LEFT", 0, 0)
         end
+        -- the label gets what the value leaves: the value is never overlapped, a longer label is cut
+        local room = GOAL_WIDTH - 28 - (entry.bg and 18 or 0) - 8 - math.ceil(Kit:Chars(entry.value) * (Kit.CHAR_W[12] + 0.4))
+        room = math.max(30, room)
+        row.label:SetWidth(room)
         row.label:SetText(entry.label)
         row.value:SetText(entry.value)
         color(row.value, entry.tone)
+        local cut = Kit:Chars(entry.label) * Kit.CHAR_W[10] > room
+        row.tip.honorLogText = cut and entry.label or nil
+        row.tip:SetShown(cut)
     end)
 
     -- with no goal yet: the top recommended item and a button that adds it

@@ -102,8 +102,9 @@ end
 
 function Window:UpdateTitleBar()
     if not self.frame then return end
-    local name = Util.unitName("player")
-    local level = num(call(UnitLevel, "player"))
+    local demo = HonorLog.Demo and HonorLog.Demo.active
+    local name = demo and HonorLog.Demo.heroName or Util.unitName("player")
+    local level = demo and HonorLog.Rank and HonorLog.Rank:PlayerLevel() or num(call(UnitLevel, "player"))
     local class = str((call(UnitClass, "player")))
     local left
     if name and level then

@@ -85,8 +85,8 @@ return function(check, HL, mock)
     check(#HL.db.char.history == 26 and #HL.db.global.history == 26, "demo: 26 sample games: " .. #HL.db.char.history)
     local first = signature()
     local info = HL.Rank:GetInfo()
-    check(info.rank == 6 and info.weekCapRank == 7 and HL:GetCurrentHonor() == 38400 and HL:GetCurrentMarks("AB") == 31
-        and HL:GetHonorSummary().current == 38400, "demo: honor, marks and rank read as sample values")
+    check(info.rank == 6 and info.weekCapRank == 7 and HL:GetCurrentHonor() == 18400 and HL:GetCurrentMarks("AB") == 31
+        and HL:GetHonorSummary().current == 18400, "demo: honor, marks and rank read as sample values")
     check(HL:GetReputationProgress(509).standing == 5, "demo: the reputation reads as a sample")
     check(HL.db.char.worldPvP.kills > 0 and HL.db.char.worldPvP.deaths > 0 and next(HL.db.char.opponents) and #HL.db.char.worldLog > 0, "demo: world PvP has data")
     check(HL:GetCharacterKey() == "Aldric" and #HL.Characters:GetList() == 4, "demo: four characters, the first one Aldric")
@@ -154,5 +154,50 @@ return function(check, HL, mock)
     check(#HL:GetHistory("character", 100) == math.min(100, #realChar.history) and HL.Met:GetCount() == (type(realChar.met) == "table" and (function() local n = 0 for _ in pairs(realChar.met) do n = n + 1 end return n end)() or 0),
         "demo: the screens read the player's own history and players again")
     check(#mock.handledErrors == errorsBefore, "demo: no error reached the handler: " .. tostring(mock.handledErrors[errorsBefore + 1]))
+    -- ── the sample fits the player's own side, the live honor cap and a level 60 character ──
+    local realFaction = mock.faction
+    for _, faction in ipairs({ "Horde", "Alliance" }) do
+        mock.faction = faction
+        slash("demo")
+        local label = "demo as " .. faction
+        check(Demo.active, label .. ": starts")
+        check(HL:GetHonorCap() == 25000 and HL:GetCurrentHonor() < 25000 and HL:GetHonorSummary().week < 25000, label .. ": honor stays under the live cap of 25,000")
+        local goals = HL.db.char.goals.items
+        check(#goals >= 1, label .. ": has goals")
+        for _, goal in ipairs(goals) do
+            local data = HL.GearDB[goal.itemID]
+            check(not data.faction or data.faction == faction, label .. ": goal " .. goal.itemID .. " is " .. tostring(data.faction))
+        end
+        for _, g in ipairs(HL.db.char.history) do
+            if g.rep then check(g.rep.faction == HL.BG_REP_FACTIONS[g.bgType][faction], label .. ": the reputation is the player's side") end
+        end
+        local week = HL:GetRankWeek()
+        local inWeek = 0
+        local weekStart = time() + HL.Rank:GetInfo().secondsToWeeklyReset - 7 * 86400
+        for _, g in ipairs(HL.db.char.history) do if g.timestamp >= weekStart then inWeek = inWeek + (g.rankPoints or 0) end end
+        check(week.points == inWeek and inWeek > 0, label .. ": this rank week counts the week's games: " .. week.points .. " of " .. inWeek)
+        check(Window.leftText:GetText():find("Aldric", 1, true) and Window.leftText:GetText():find("Level 60", 1, true), label .. ": the title bar shows the sample: " .. tostring(Window.leftText:GetText()))
+        local levelRow
+        for _, gp in ipairs(HL:GetAllGoalsProgress()) do
+            for _, row in ipairs(gp.rows or {}) do if row.kind == "level" then levelRow = row end end
+        end
+        check(not levelRow or levelRow.current == 60, label .. ": a goal reads level 60")
+        local lossPoints = {}
+        for _, g in ipairs(HL.db.char.history) do if g.result == "loss" then lossPoints[g.rankPoints] = true end end
+        local kinds = 0
+        for _ in pairs(lossPoints) do kinds = kinds + 1 end
+        check(kinds > 3, label .. ": losses give different Rank Points: " .. kinds)
+        slash("demo")
+        check(not Window.leftText:GetText():find("Aldric", 1, true), label .. ": the real name is back")
+    end
+    mock.faction = realFaction
+
+    -- the goal label is cut and has a tooltip, so it never runs into its value
+    slash("demo")
+    Window:ShowScreen("overview")
+    Window:RefreshCurrent()
+    local goalRows = Window.frames.overview.honorLogParts.goal.rows
+    check(goalRows.frames and goalRows.frames[1].label.GetWidth and goalRows.frames[1].label:GetWidth() < 196, "demo: the goal label has a fixed width")
+    slash("demo")
     mock.runShowScripts = savedRun
 end

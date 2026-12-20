@@ -39,6 +39,7 @@ Demo.active = false
 
 local SEED = 20261220
 local HERO = "Aldric"
+Demo.heroName = HERO
 local GAMES = 26
 local GAME_GAP = 11 * 3600 -- seconds between two sample games: about twelve days of play
 local DAY = 86400
@@ -60,7 +61,7 @@ local PLACES = {
     { map = 10, zone = "The Barrens", subzone = "Crossroads", x = 52.0, y = 30.6 },
 }
 -- Honor, marks and the like, as the client would report them.
-local HONOR_NOW, HONOR_CAP = 38400, 75000
+local HONOR_NOW, HONOR_CAP = 18400, 25000 -- the live cap of currency 1792
 local MARKS = { AV = 14, WSG = 9, AB = 31, DI = 6 }
 local SAMPLE_RANK, SAMPLE_EARNED, SAMPLE_CAP_RANK, SAMPLE_WEEK, SAMPLE_LEVEL = 6, 700, 7, 4, 60
 local REP = { standing = 5, current = 5400, floor = 3000, ceiling = 9000 } -- Friendly, 2,400 in
@@ -223,7 +224,8 @@ local function recordGames(rng, now)
         local marks = won and 3 or 1
         if result == "left" then honor, marks = 0, 0 end
         if result == "draw" then honor, marks = 120 + rng(60), 2 end
-        local points = won and (100 + rng(25)) or 25
+        local points = won and (90 + rng(60)) or (10 + rng(35))
+        if result == "draw" then points = 40 + rng(20) end
         if result == "left" then points = 0 end
         local repFaction = HonorLog:GetBGRepFaction(bg)
 
@@ -304,12 +306,17 @@ local function addGoals()
     end
     table.sort(ids)
     if #ids == 0 then return {} end
-    local step = math.max(1, math.floor(#ids / 7))
+    local step = math.max(1, math.floor(#ids / 40))
+    local faction = Util.str(Util.call(UnitFactionGroup, "player"))
+    local _, class = pcall(UnitClass, "player")
+    class = Util.str(class)
     local added = {}
     local i = step
     while #added < 3 and i <= #ids do
         local id = ids[i]
-        if HonorLog:IsGearAvailable(id) and HonorLog:GetGearItem(id) and HonorLog:AddGoal(id) then
+        local data = HonorLog.GearDB[id]
+        local mine = (not data.faction or data.faction == faction) and (not data.class or data.class == class)
+        if mine and HonorLog:IsGearAvailable(id) and HonorLog:GetGearItem(id) and HonorLog:AddGoal(id) then
             added[#added + 1] = id
         end
         i = i + step
@@ -326,7 +333,9 @@ local function addCharacters(now, goals)
     end
     local faction = myFaction() == 0 and "Horde" or "Alliance"
     local Rank = HonorLog.Rank
-    g.characters[HERO] = { name = HERO, class = "WARRIOR", faction = faction, level = SAMPLE_LEVEL, rank = SAMPLE_RANK,
+    local _, token = pcall(UnitClass, "player")
+    token = Util.str(token) or "WARRIOR"
+    g.characters[HERO] = { name = HERO, class = token, faction = faction, level = SAMPLE_LEVEL, rank = SAMPLE_RANK,
         rankPoints = Rank:TotalForRank(SAMPLE_RANK) + SAMPLE_EARNED, capped = false, honor = HONOR_NOW,
         marks = { AV = MARKS.AV, WSG = MARKS.WSG, AB = MARKS.AB, DI = MARKS.DI }, nextGoal = goals[1], goalPercent = 64,
         games = games, wins = wins, lastSeen = now }
@@ -339,6 +348,8 @@ local function addCharacters(now, goals)
     g.characters["Quill"] = { name = "Quill", class = "ROGUE", faction = faction, level = 34, honor = 1200,
         marks = {}, games = 4, wins = 1, lastSeen = now - 15 * DAY }
 end
+
+local Rank_CAP = { 3, 5, 6, 7 } -- the weekly cap rank of weeks 1 to 4
 
 local function build()
     local rng = newRng(SEED)
@@ -357,6 +368,24 @@ local function build()
     log.session = gameToday + worldToday
     char.honorDays = nil
     HonorLog:EnsureHonorDays()
+
+    -- the rank week log, from the sample games: this week starts where the total was before its games
+    local info = sampleInfo()
+    local weekStart = now + info.secondsToWeeklyReset - 7 * DAY
+    char.rankWeeks = {}
+    local endTotal = info.totalPoints
+    for w = SAMPLE_WEEK, math.max(1, SAMPLE_WEEK - 3), -1 do
+        local from, to = weekStart - (SAMPLE_WEEK - w) * 7 * DAY, weekStart - (SAMPLE_WEEK - w - 1) * 7 * DAY
+        local points, games = 0, 0
+        for _, g in ipairs(char.history) do
+            if g.timestamp >= from and g.timestamp < to then
+                points, games = points + (g.rankPoints or 0), games + 1
+            end
+        end
+        char.rankWeeks[w] = { startTotal = math.max(0, endTotal - points), endTotal = endTotal, games = games,
+            capRank = Rank_CAP[w] or SAMPLE_CAP_RANK }
+        endTotal = char.rankWeeks[w].startTotal
+    end
 
     addCharacters(now, goals)
     HonorLog.db.settings.windowTab = "overview"
@@ -417,6 +446,7 @@ function Demo:End(reason)
     local Window = HonorLog.Window
     if Window then
         Window:SetDemo(false)
+        Window:UpdateTitleBar()
         Window:OnDataChanged()
     end
     if HonorLog.OnDataUpdated then HonorLog:OnDataUpdated() end
