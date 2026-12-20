@@ -796,7 +796,7 @@ local function run()
     Rank:Refresh()
     local rrow = HL.Tracker.rankRow
     check(HL.Tracker.rankShown and rrow:IsShown(), "the tracker's rank bar is shown with data")
-    check(rrow.title:GetText() == "Rank 4: Master Sergeant" and rrow.barText:GetText() == "300 / 1,350 Rank Points" and rrow.note:GetText() == "Weekly cap: rank 6",
+    check(rrow.title:GetText() == "Rank 4: Master Sergeant" and rrow.barText:GetText() == "300 / 1,350 Rank Points" and rrow.note:GetText() == "Weekly cap: Rank 6",
         "rank bar text: " .. tostring(rrow.barText:GetText()) .. " / " .. tostring(rrow.note:GetText()))
     check(HL.Tracker.markerAt == nil, "no cap marker when the cap is beyond this rank")
     local tip = { lines = {} }

@@ -604,7 +604,7 @@ local function updateRank(self)
     if info.gate and info.gate.blocking then
         rank.note:SetText(string.format(L["Rank %d needs level %d"], info.gate.rank, info.gate.level))
     elseif info.weekCapRank > 0 then
-        rank.note:SetText(string.format(info.capped and L["Capped at rank %d"] or L["Weekly cap: rank %d"], info.weekCapRank))
+        rank.note:SetText(string.format(info.capped and L["Capped at Rank %d"] or L["Weekly cap: Rank %d"], info.weekCapRank))
     else
         rank.note:SetText("")
     end
@@ -697,7 +697,7 @@ local function updateRows(self)
         if count > 0 then
             any = true
             local label = commas(count)
-            local countW = math.ceil(Kit:Chars(label) * Kit.CHAR_W[12])
+            local countW = math.ceil(Kit:Chars(label) * 8) + 2 -- digits of the value font run wider than the 12 point average
             local w = MARK_ICON + 4 + countW
             if x > 0 and x + w > inner then x, line = 0, line + 1 end
             slot.count:SetText(label)

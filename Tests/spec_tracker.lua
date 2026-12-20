@@ -86,12 +86,12 @@ return function(c)
     local info = HL.Rank:GetInfo()
     check(T.rankShown and T.rankRow:IsShown(), "tracker: the Rank Points bar shows with data")
     check(text(T.rankRow.title) == "Rank 4: Master Sergeant" and text(T.rankRow.barText) == commas(info.points) .. " / " .. commas(info.threshold) .. " Rank Points"
-        and text(T.rankRow.note) == "Weekly cap: rank 6", "tracker: the bar says the points and the weekly cap: " .. text(T.rankRow.barText) .. " / " .. text(T.rankRow.note))
+        and text(T.rankRow.note) == "Weekly cap: Rank 6", "tracker: the bar says the points and the weekly cap: " .. text(T.rankRow.barText) .. " / " .. text(T.rankRow.note))
     check(math.abs(T.rankRow.bar.honorLogFraction - info.percent / 100) < 1e-9, "tracker: the bar's fill is the rank's percent")
     mock.rankWindow.cap = 4
     HL.Rank:Refresh()
     info = HL.Rank:GetInfo()
-    check(info.capped and text(T.rankRow.note) == "Capped at rank 4", "tracker: at the cap the bar says so in words: " .. text(T.rankRow.note))
+    check(info.capped and text(T.rankRow.note) == "Capped at Rank 4", "tracker: at the cap the bar says so in words: " .. text(T.rankRow.note))
     mock.rankWindow.cap = 6
     HL.Rank:Refresh()
     S.showRankBar = false
