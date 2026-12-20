@@ -263,7 +263,7 @@ local function buildList(root, onChoose)
                 row.click:SetFrameLevel(base + 4)
                 local hl = row.click:CreateTexture(nil, "HIGHLIGHT")
                 hl:SetAllPoints(row.click)
-                hl:SetColorTexture(1, 1, 1, 0.07)
+                Kit:Paint(hl, Kit.SURFACES.hover)
                 row.click:SetScript("OnClick", function()
                     local e = row.honorLogEntry
                     if e and onChoose then onChoose(e.name) end

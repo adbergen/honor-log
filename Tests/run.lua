@@ -3761,6 +3761,7 @@ local function run()
         check(Window.leftText:GetText() == "Tester \194\183 Level 60 Warrior", "title bar left: " .. tostring(Window.leftText:GetText()))
         local rightText = Window.rightText:GetText()
         check(rightText:find("Rank week resets in", 1, true) and rightText:find("3d 0h", 1, true) and rightText:find("|cffffffff", 1, true), "title bar right: " .. tostring(rightText))
+        dofile(ROOT .. "/Tests/spec_tokens.lua")(ROOT, check, Window, HL.Kit)
         mock.rankWindow.noData = true
         Window:UpdateTitleBar()
         check(not Window.rightText:IsShown(), "the reset text hides without rank data")

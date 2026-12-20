@@ -185,7 +185,7 @@ local function createCard(row, ctx)
         icon:SetPoint("TOPLEFT", face, "TOPLEFT", COL_HONOR + (i - 1) * MARK_STEP, -46)
         -- the small font: a three-digit count still fits its slot beside the icon
         local count = Kit:FixedText(face, "grey", MARK_STEP - MARK - 3)
-        count:SetTextColor(1, 1, 1)
+        Kit:PaintText(count, Kit.COLORS.white)
         count:SetPoint("LEFT", icon, "RIGHT", 3, 0)
         row.marks[i] = { icon = icon, count = count }
     end
