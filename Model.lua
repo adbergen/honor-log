@@ -306,6 +306,82 @@ local function comparableBattlegrounds(self)
     return rows
 end
 
+-- The battlegrounds with PvP quests for the player's level, in BG_ORDER (the quest data holds the level
+-- brackets): a list of bgTypes, empty when the quest module has nothing.
+local function openBattlegrounds()
+    local Quests = HonorLog.Quests
+    local ok, rows = pcall(function() return Quests and Quests:GetList({ levels = "mine" }) end)
+    if not ok or type(rows) ~= "table" then return {} end
+    local open = {}
+    for _, row in ipairs(rows) do
+        if row.level and row.state == "open" and (row.kind == "offer" or row.kind == "repeat") then open[row.bg] = true end
+    end
+    local out = {}
+    for _, bgType in ipairs(HonorLog.BG_ORDER or {}) do
+        if open[bgType] then out[#out + 1] = bgType end
+    end
+    return out
+end
+
+-- The first-run list for a character with no games: what to play, then what the rank and the vendors hold
+-- at its level. `out` is the advice built so far (gate, unlock and the like); the result keeps a gate line
+-- first, then the new lines, then the rest. Called by GetAdvice only when no game is recorded.
+function HonorLog:FirstRunAdvice(out)
+    local lines = { { kind = "nogames", head = L["Play your first battleground."],
+        body = L["HonorLog then records honor, marks and Rank Points."] } }
+    local open = openBattlegrounds()
+    if #open > 0 then
+        local names = {}
+        for i, bgType in ipairs(open) do names[i] = self:GetBGDisplayName(bgType) end
+        local head
+        if #names == 1 then head = string.format(L["Queue for %s."], names[1])
+        elseif #names == 2 then head = string.format(L["Queue for %s or %s."], names[1], names[2])
+        else head = string.format(L["Queue for %s, %s or %s."], names[1], names[2], names[3]) end
+        lines[#lines + 1] = { kind = "bgs", bgType = open[1], head = head, body = L["Each has PvP quests for your level."] }
+    end
+    local okTop, list = pcall(function() return HonorLog.Recommend and (HonorLog.Recommend:GetCached(1)) end)
+    local top = okTop and type(list) == "table" and list[1] or nil
+    if top and top.itemID then
+        local name = str(top.name) or tostring(top.itemID)
+        local head = string.format(L["Work toward %s."], name)
+        local body = str(top.reason)
+        if not body or #head + #body > 130 then body = nil end
+        lines[#lines + 1] = { kind = "vendor", itemID = top.itemID, head = head, body = body }
+    end
+    local result = {}
+    for _, e in ipairs(out) do if e.kind == "gate" then result[#result + 1] = e end end
+    result[#result + 1] = lines[1]
+    if lines[2] and lines[2].kind == "bgs" then result[#result + 1] = table.remove(lines, 2) end
+    for _, e in ipairs(out) do if e.kind ~= "gate" and e.kind ~= "nogames" then result[#result + 1] = e end end
+    for i = 2, #lines do result[#result + 1] = lines[i] end
+    return result
+end
+
+-- This rank week, as { games, honor, points, allowed }: games played and honor gained since the weekly
+-- reset, Rank Points gained this week and the most the weekly cap lets this week add (nil without rank data
+-- or a cap). Zeros before any game; never raises on missing data.
+function HonorLog:GetRankWeek()
+    local out = { games = 0, honor = 0, points = 0 }
+    if not db() then return out end
+    local Rank = HonorLog.Rank
+    local info = Rank and Rank:GetInfo()
+    local reset = info and num(info.secondsToWeeklyReset)
+    local weekStart = time() + ((reset and reset > 0) and reset or 7 * 86400) - 7 * 86400
+    for _, g in ipairs(db().char.history or {}) do
+        local ts = type(g) == "table" and num(g.timestamp)
+        if ts and ts >= weekStart then out.games = out.games + 1 end
+    end
+    local summary = self:GetHonorSummary()
+    out.honor = summary and num(summary.week) or 0
+    if info then
+        local entry = db().char.rankWeeks and db().char.rankWeeks[info.weekNumber]
+        local startTotal = entry and num(entry.startTotal) or info.totalPoints or 0
+        out.points = math.max(0, (info.totalPoints or 0) - startTotal)
+        if (info.weekCapTotal or 0) > 0 then out.allowed = math.max(out.points, info.weekCapTotal - startTotal) end
+    end
+    return out
+end
+
 -- What to do next, most pressing first: a list (at most `limit`, default 4) of
 -- { kind, head (one short sentence), body (one or two more), itemID?, bgType? }. Kinds, in this order, each
 -- only when it applies: "gate" (the level gate holds rank points), "cap" (honor near the cap; itemID is
@@ -321,7 +397,7 @@ function HonorLog:GetAdvice(limit)
 
     if info and info.gate and info.gate.blocking then
         out[#out + 1] = { kind = "gate",
-            head = string.format(L["Rank points are on hold until level %d."], info.gate.level),
+            head = string.format(L["Rank Points are on hold until level %d."], info.gate.level),
             body = Rank:GateText(info.gate) }
     end
 
@@ -388,7 +464,7 @@ function HonorLog:GetAdvice(limit)
     local zero = Rank and Rank:GetZeroPointBattlegrounds()[1]
     if zero then
         out[#out + 1] = { kind = "zero", bgType = zero.bgType,
-            head = string.format(L["%s has given you no rank points."], zero.name), body = Rank:ZeroPointText(zero) }
+            head = string.format(L["%s has given you no Rank Points."], zero.name), body = Rank:ZeroPointText(zero) }
     end
 
     local bgs = comparableBattlegrounds(self)
@@ -408,15 +484,14 @@ function HonorLog:GetAdvice(limit)
                 local left = math.max(0, Rank:TotalForRank(n) - (info.totalPoints or 0))
                 out[#out + 1] = { kind = "unlock", itemID = item,
                     head = string.format(L["Rank %d unlocks %s."], n, name),
-                    body = string.format(L["%s rank points to go."], commas(left)) }
+                    body = string.format(L["%s Rank Points to go."], commas(left)) }
                 break
             end
         end
     end
 
     if #db().char.history == 0 then
-        out[#out + 1] = { kind = "nogames", head = L["No games recorded yet."],
-            body = L["Play a battleground and HonorLog starts measuring honor, marks and rank points."] }
+        out = self:FirstRunAdvice(out)
     end
 
     while #out > limit do out[#out] = nil end
