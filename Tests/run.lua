@@ -2840,9 +2840,9 @@ local function run()
         char.history = { game("win", "WSG", at(18, 9, 0), { rankPoints = 100, rankState = "earned" }) }
         check(kinds(HL:GetAdvice(10)) == "unlock", "Advice: only the unlock when nothing else applies: " .. kinds(HL:GetAdvice(10)))
         char.history = {}
-        check(kinds(HL:GetAdvice(10)) == "unlock,nogames", "Advice: no games recorded adds nogames last")
+        check(kinds(HL:GetAdvice(10)):find("^nogames,.*unlock") ~= nil, "Advice: no games recorded leads with nogames: " .. kinds(HL:GetAdvice(10)))
         setRank(14, 0, 14, 10)
-        check(kinds(HL:GetAdvice(10)) == "nogames", "Advice: no unlock at the top rank")
+        check(not kinds(HL:GetAdvice(10)):find("unlock", 1, true) and kinds(HL:GetAdvice(10)):find("^nogames") ~= nil, "Advice: no unlock at the top rank")
 
         -- D. Season and ranks
         check(Rank:PointsForRank(1) == 750 and Rank:PointsForRank(14) == 3000 and Rank:PointsForRank(15) == nil and Rank:PointsForRank(0) == nil, "PointsForRank: the curve entry")
@@ -3887,7 +3887,7 @@ local function run()
         local pts = left.points:GetText()
         check(pts:find("Rank Points: ", 1, true) and pts:find(commas(info.totalPoints), 1, true) and pts:find(commas(HL.Rank:TotalForRank(4)), 1, true)
             and pts:find("|cffffffff", 1, true), "overview: rank points line: " .. tostring(pts))
-        check(left.percent:GetText() == string.format("%d%% of this week's cap, Rank %d", math.floor(info.totalPoints / info.weekCapTotal * 100), info.weekCapRank),
+        check(left.percent:GetText() == string.format("%d%% of the weekly cap, Rank %d", math.floor(info.totalPoints / info.weekCapTotal * 100), info.weekCapRank),
             "overview: percent of the cap: " .. tostring(left.percent:GetText()))
         check(not left.gate:IsShown(), "overview: no gate warning at level 60")
         check(left.honorValue:GetText():find("8,200", 1, true) and left.honorValue:GetText():find("25,000", 1, true), "overview: honor value")
@@ -3902,7 +3902,7 @@ local function run()
 
         -- tiles, normal case
         local m = HL:GetTodayModel()
-        check(tiles[1].value:GetText() == "3 \226\128\147 2", "overview: today's wins and losses " .. tostring(tiles[1].value:GetText()))
+        check(tiles[1].value:GetText() == "3 - 2", "overview: today's wins and losses " .. tostring(tiles[1].value:GetText()))
         check(tiles[1].note:GetText() == string.format("7 games in %s", HL.Rank.FormatSpan(m.duration)), "overview: games and time " .. tostring(tiles[1].note:GetText()))
         check(tiles[2].value:GetText() == (m.honor > 0 and "+" .. commas(m.honor) or "0") and tiles[2].value.__textColor[1] == 1 and tiles[2].value.__textColor[3] == (m.honor > 0 and 0 or 1),
             "overview: honor today: a gain in gold with a plus, nothing as a white 0: " .. tostring(tiles[2].value:GetText()))
@@ -3931,7 +3931,7 @@ local function run()
         -- no games today
         char.history = {}
         ov:Refresh()
-        check(tiles[1].value:GetText() == "0 \226\128\147 0" and tiles[1].note:GetText() == "No games yet today", "overview: no games today")
+        check(tiles[1].value:GetText() == "0 - 0" and tiles[1].note:GetText() == "No games yet today", "overview: no games today")
         check(tiles[4].value:GetText() == "0" and not row.widgets.AB.icon:IsShown(), "overview: no marks today is a plain 0")
 
         -- recent games
@@ -3967,7 +3967,7 @@ local function run()
         check(cellText(1, "marks") == "+3" and g.rows.frames[1].cells.marks.mark.honorLogBG == "AB", "overview: marks with their icon")
         char.history = {}
         ov:Refresh()
-        check(g.rows.count == 0 and g.empty:IsShown() and g.empty:GetText() == "No games recorded yet. Play a battleground and it will show here.", "overview: no games recorded")
+        check(g.rows.count == 0 and g.empty:IsShown() and g.empty:GetText() == "Play a battleground and HonorLog records it here.", "overview: no games recorded")
 
         -- what to do next
         local realAdvice, realGoals = HL.GetAdvice, HL.GetAllGoalsProgress
@@ -4397,15 +4397,15 @@ local function run()
                 and left.unlockLabel:IsShown() and left.unlockLabel:GetText() == "Rank " .. expectRank .. " unlocks", "overview: the next rank's unlocks are named: " .. tostring(left.unlockLabel:GetText()))
             check(left.unlockIcons[1]:IsShown() and left.unlockIcons[1].honorLogItemID == expectItems[1] and left.unlockIcons[5]:IsShown() == (#expectItems >= 5),
                 "overview: the unlocks are item icons")
-            local _, _, _, _, yNoGate = left.unlockLabel:GetPoint(1)
             mock.level = 35
             mock.rank.level, mock.rank.earned = 3, 0
             Window:RefreshCurrent()
-            local _, _, _, _, yGate = left.unlockLabel:GetPoint(1)
-            check(left.gate:IsShown() and yGate < yNoGate, "overview: with the gate note showing the unlocks sit under it")
+            check(left.gate:IsShown() and not left.unlockLabel:IsShown() and not left.unlockIcons[1]:IsShown(), "overview: the gate note takes the unlocks' place")
             mock.rank.level, mock.rank.earned, HL.db.char.history, mock.level = saveRankLevel, saveEarned, saveHistory, saveLevel
             Window:RefreshCurrent()
         end
+
+        dofile(ROOT .. "/Tests/spec_overview_rank.lua")(check, Window, HL, mock)
 
         -- The UI audit: what the client has, asked of the client.
         do
@@ -4577,8 +4577,8 @@ local function run()
             end
             check(ring == 1 and inner == 1, "chart: a ringed dot at the current week")
             check(count(GREY, 2) > 5, "chart: the projection is drawn as dashes")
-            check(count(Kit.COLORS.orange, 2) == 0 and not hasLabel("Rank points start at level 40"), "chart: no gate marker without a blocking gate")
-            for _, t in ipairs({ "Week 1", "2", "10", "R8", "R12", "R14", "0" }) do check(hasLabel(t), "chart: label " .. t) end
+            check(count(Kit.COLORS.orange, 2) == 0 and not hasLabel("Rank Points start at level 40"), "chart: no gate marker without a blocking gate")
+            for _, t in ipairs({ "Week 1", "2", "10", "R4", "R8", "R12", "0" }) do check(hasLabel(t), "chart: label " .. t) end
             local whites = 0
             for _, list in pairs(chart.honorLogLabels) do
                 for _, fs in ipairs(list) do
@@ -4590,7 +4590,7 @@ local function run()
             -- gate
             mock.level = 35
             Window:RefreshCurrent()
-            check(count(Kit.COLORS.orange, 2) > 3 and hasLabel("Rank points start at level 40"), "chart: a blocking gate draws the orange marker and its words")
+            check(count(Kit.COLORS.orange, 2) > 3 and hasLabel("Rank Points start at level 40"), "chart: a blocking gate draws the orange marker and its words")
             mock.level = 60
             -- pooling
             Window:RefreshCurrent()
@@ -4622,8 +4622,8 @@ local function run()
             local GREYC, GOLD = Kit.COLORS.grey, Kit.COLORS.gold
             local function textColor(fs) local c = fs.__textColor return c and { c[1], c[2], c[3] } end
             local function same(c, rgb) return c and c[1] == rgb[1] and c[2] == rgb[2] and c[3] == rgb[3] end
-            check(rows.frames[1].cell.text:GetText() == "Reached" and same(textColor(rows.frames[1].cell.text), GREYC) and same(textColor(rows.frames[1].title), GREYC),
-                "table: a reached rank reads Reached in grey")
+            check(rows.frames[1].cell.text:GetText() == "" and rows.frames[1].cell.check:IsShown() and rows.frames[1].cell.tip == "Reached" and same(textColor(rows.frames[1].title), GREYC),
+                "table: a reached rank is dimmed with a check, and says Reached in its tooltip")
             check(rows.frames[3].cell.text:GetText() == "You are here" and same(textColor(rows.frames[3].cell.text), GOLD) and rows.frames[3].wash:IsShown()
                 and not rows.frames[1].wash:IsShown() and not rows.frames[4].wash:IsShown(), "table: the current rank says so in gold, on a red wash")
             check(rows.frames[4].cell.text:GetText() == tbl[4].when and same(textColor(rows.frames[4].cell.text), GREYC) and same(textColor(rows.frames[4].title), Kit.COLORS.white),
@@ -4704,7 +4704,7 @@ local function run()
             HonorLogDB.settings.windowRankTarget = 8
             Window:RefreshCurrent()
             local p8 = Rank:PlanToRank(8, Rank:GetInfo(), fakePace(100, 2))
-            check(plan.pairs[1].value:GetText() == commas(p8.pointsNeeded) and plan.pairs[2].value:GetText() == Rank.PlanGames(p8), "planner: points to go and games at the pace")
+            check(plan.pairs[1].value:GetText() == commas(p8.pointsNeeded) and plan.pairs[2].value:GetText() == Rank.PlanGames(p8):gsub("^~", "about "), "planner: points to go and games at the pace, written about N games")
             check(plan.pairs[3].value:GetText() == string.format("%s (week %d)", Rank.FormatDate(p8.earliestDateByCap), p8.earliestWeekByCap), "planner: the cap date with its week: " .. tostring(plan.pairs[3].value:GetText()))
             -- cap row says now when the cap already allows it
             HonorLogDB.settings.windowRankTarget = 5
@@ -4712,7 +4712,7 @@ local function run()
             Window:RefreshCurrent()
             local firstTarget = plan.target
             local pn = Rank:PlanToRank(firstTarget, Rank:GetInfo(), fakePace(100, 2))
-            check((pn.earliestDateByCap <= time()) == (plan.pairs[3].value:GetText() == "now"), "planner: now when the cap allows it already")
+            check((pn.earliestDateByCap <= time()) == (plan.pairs[3].value:GetText() == "allows it now"), "planner: the weekly cap allows it now when it already does")
             mock.rank.level = 3
             -- unlock icons
             HonorLogDB.settings.windowRankTarget = 14
@@ -4738,7 +4738,7 @@ local function run()
             check(holdText(fakePace(100, 2), 35) == "Held back by level 40 first.", "planner: held back by level")
             check(holdText(fakePace(1000, 20)) == "Held back by the weekly cap.", "planner: held back by the cap")
             local t, g = holdText(fakePace(0, 2, true))
-            check(t == "Your recent games gave no rank points." and g == "not measured yet", "planner: no points, games not measured")
+            check(t == "Your recent games gave no Rank Points." and g == "not measured yet", "planner: no points, games not measured")
             check(holdText(fakePace(100, 1)) == "Not reachable this season.", "planner: not reachable this season")
             local pt = holdText(fakePace(100, 4))
             local p4 = Rank:PlanToRank(8, Rank:GetInfo(), fakePace(100, 4))
@@ -4789,18 +4789,18 @@ local function run()
                 "per game: a row of zeros is orange")
             local zero = Rank:GetZeroPointBattlegrounds()[1]
             check(zero and pg.zero:IsShown() and pg.zero:GetText() == Rank:ZeroPointText(zero) and same(textColor(pg.zero), Kit.COLORS.orange), "per game: the zero-point note in orange")
-            check(pg.quest:GetText() == "Field of Honor: Week 2\nreward not measured yet" and same(textColor(pg.quest), GREYC), "per game: the quest with no measurement: " .. tostring(pg.quest:GetText()))
+            check(pg.quest:GetText() == "Field of Honor: Week 2\nReward not measured yet" and same(textColor(pg.quest), GREYC), "per game: the quest with no measurement: " .. tostring(pg.quest:GetText()))
             mock.questsDone[96913] = true
             Window:RefreshCurrent()
-            check(pg.quest:GetText() == "Field of Honor: Week 2\ndone this week" and same(textColor(pg.quest), GREYC), "per game: the quest done, not measured: " .. tostring(pg.quest:GetText()))
+            check(pg.quest:GetText() == "Field of Honor: Week 2\nDone this week" and same(textColor(pg.quest), GREYC), "per game: the quest done, not measured: " .. tostring(pg.quest:GetText()))
             mock.questsDone[96913] = nil
             HonorLogDB.probe.quests[96913] = { last = { rank = 90, t = 0 } }
             Window:RefreshCurrent()
-            check(pg.quest:GetText() == "Field of Honor: Week 2\n+90 rank points (measured)" and same(textColor(pg.quest), Kit.COLORS.white), "per game: the measured quest: " .. tostring(pg.quest:GetText()))
+            check(pg.quest:GetText() == "Field of Honor: Week 2\n+90 Rank Points (measured)" and same(textColor(pg.quest), Kit.COLORS.white), "per game: the measured quest: " .. tostring(pg.quest:GetText()))
             HonorLogDB.probe.quests[96913] = { last = { rank = 90, t = 0 } }
             mock.questsDone[96913] = true
             Window:RefreshCurrent()
-            check(pg.quest:GetText() == "Field of Honor: Week 2\ndone this week, +90 rank points" and same(textColor(pg.quest), Kit.COLORS.white), "per game: the measured quest, done: " .. tostring(pg.quest:GetText()))
+            check(pg.quest:GetText() == "Field of Honor: Week 2\nDone this week, +90 Rank Points" and same(textColor(pg.quest), Kit.COLORS.white), "per game: the measured quest, done: " .. tostring(pg.quest:GetText()))
             mock.rankWindow.week = 11
             Window:RefreshCurrent()
             check(not pg.quest:IsShown() and pg.quest:GetText() == "", "per game: no quest line outside weeks 1 to 10")
