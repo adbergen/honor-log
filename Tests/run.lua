@@ -4040,9 +4040,11 @@ local function run()
         local expect = {
             { "Honor", "1,200 / 5,000", Kit.COLORS.white }, { HL:GetBGDisplayName("AB") .. " marks", "10 / 10", Kit.COLORS.green },
             { "Rank", "3 / 6", Kit.COLORS.red }, { "Level", "35 / 55", Kit.COLORS.red },
-            { "Gold", "2g / 1g", Kit.COLORS.green }, { "The League of Arathor", "Neutral / Friendly", Kit.COLORS.white },
+            { "Gold", "2g / 1g", Kit.COLORS.green }, { "Reputation", "Neutral / Friendly", Kit.COLORS.white },
         }
         check(gr.count == 6, "overview: one line per requirement")
+        check(gr.frames[6].tip:IsShown() and gr.frames[6].tip.honorLogText == "The League of Arathor: Neutral / Friendly",
+            "overview: the reputation row names its faction on hover: " .. tostring(gr.frames[6].tip.honorLogText))
         for i, e in ipairs(expect) do
             local rf = gr.frames[i]
             check(rf.label:GetText() == e[1] and rf.value:GetText() == e[2], "overview: goal row " .. i .. " reads " .. tostring(rf.label:GetText()) .. " " .. tostring(rf.value:GetText()))

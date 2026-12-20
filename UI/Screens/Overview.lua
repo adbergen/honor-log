@@ -322,8 +322,8 @@ local function buildGoal(col)
         row.value:SetText(entry.value)
         color(row.value, entry.tone)
         local cut = Kit:Chars(entry.label) * Kit.CHAR_W[10] > room
-        row.tip.honorLogText = cut and entry.label or nil
-        row.tip:SetShown(cut)
+        row.tip.honorLogText = entry.full or (cut and entry.label) or nil
+        row.tip:SetShown(row.tip.honorLogText ~= nil)
     end)
 
     -- with no goal yet: the top recommended item and a button that adds it
@@ -381,13 +381,15 @@ local function goalRow(row)
         if not need or need <= 0 then return nil end
         entry.label, entry.value = L["Gold"], string.format(L["%s / %s"], HonorLog:GoldShort(have or 0), HonorLog:GoldShort(need))
     elseif kind == "rep" then
-        entry.label = str(row.factionName) or L["Reputation"]
+        -- one short label; the faction's name is in the row's tooltip, so a long one never squeezes the value
+        entry.label = L["Reputation"]
         local names = HonorLog.STANDING_NAMES or {}
         local needName = str(row.standingName) or names[need]
         if not needName then return nil end
         -- Standing is read from the client only once the faction is known to the character.
         entry.value = names[have] and string.format(L["%s / %s"], names[have], needName)
             or string.format(L["Needs %s"], needName)
+        if str(row.factionName) then entry.full = string.format(L["%s: %s"], str(row.factionName), entry.value) end
     else
         return nil
     end
