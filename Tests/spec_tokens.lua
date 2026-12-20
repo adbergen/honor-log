@@ -25,15 +25,16 @@ return function(ROOT, check, Window, Kit)
     check(#files >= 10, "screen files found for the literal scan")
     for _, rel in ipairs(files) do
         local f = assert(io.open(ROOT .. "/" .. rel, "r"))
-        local n = 0
+        local n, offenders = 0, {}
         for line in f:lines() do
             n = n + 1
             local code = line:gsub("%-%-.*$", "")
             for _, call in ipairs({ "SetColorTexture", "SetTextColor" }) do
-                check(not code:find(call .. "%(%s*%-?[%d%.]"), rel .. ":" .. n .. " has a numeric " .. call .. " literal")
+                if code:find(call .. "%(%s*%-?[%d%.]") then offenders[#offenders + 1] = n .. " " .. call end
             end
         end
         f:close()
+        check(#offenders == 0, rel .. " has numeric colour literals at lines " .. table.concat(offenders, ", "))
     end
 
     local right = Window.rightText and Window.rightText:GetText() or ""
