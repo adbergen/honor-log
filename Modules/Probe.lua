@@ -15,6 +15,20 @@
 --                            this client has, and how it names the player (HonorLogDB.probe.ui). The
 --                            readable UI source is incomplete, so the game itself is asked.
 --
+-- While armed it also records what the client lets an addon read for the 3.0 features, bounded:
+--   * HonorLogDB.probe.widgets[mapID]  inside a battleground, on entering and on UPDATE_UI_WIDGET /
+--     UPDATE_ALL_UI_WIDGETS: the widget sets (top centre, below minimap, power bar, objective tracker),
+--     each widget's type and visualization-info getter, its first and last info, and a ring of 60 samples
+--     (one per widget per 10 s, only when the info changed). Fields are { v, t } (value, type name).
+--   * HonorLogDB.probe.nearby  ring of 150: for a player seen by NAME_PLATE_UNIT_ADDED, PLAYER_TARGET_CHANGED
+--     or UPDATE_MOUSEOVER_UNIT, what UnitName, UnitLevel, UnitClass, UnitRace, UnitGUID, UnitIsEnemy,
+--     UnitCanAttack, UnitFactionGroup, UnitIsPVP, GetGuildInfo and UnitIsDeadOrGhost return and whether each is
+--     secret, whether a name plate frame exists, and (once a minute) the addon restriction states. One
+--     sample per unit per 60 s (GUID, else name, else source). HonorLogDB.probe.nearbyStats counts the rest.
+--   * HonorLogDB.probe.duels  ring of 50: DUEL_* events and the CHAT_MSG_SYSTEM lines that match the
+--     client's own DUEL_* global strings (patterns built at run time); duelStats counts system messages,
+--     duelStrings keeps the strings found.
+--
 -- While armed it also learns what quests pay (HonorLogDB.probe.quests): no data an
 -- addon can read ahead of time says what a PvP quest rewards, so the offer is read
 -- when a quest window opens and the real change in honor, rank points, marks and
@@ -72,6 +86,19 @@ local EVENTS = {
     "QUEST_DETAIL",
     "QUEST_COMPLETE",
     "QUEST_TURNED_IN",
+    -- Battleground widgets (UIWidgetManager), nearby players (NamePlate, Unit), duels (DuelInfo, ChatInfo).
+    "PLAYER_ENTERING_WORLD",
+    "UPDATE_UI_WIDGET",
+    "UPDATE_ALL_UI_WIDGETS",
+    "NAME_PLATE_UNIT_ADDED",
+    "PLAYER_TARGET_CHANGED",
+    "UPDATE_MOUSEOVER_UNIT",
+    "DUEL_REQUESTED",
+    "DUEL_TO_THE_DEATH_REQUESTED",
+    "DUEL_INBOUNDS",
+    "DUEL_OUTOFBOUNDS",
+    "DUEL_FINISHED",
+    "CHAT_MSG_SYSTEM",
 }
 
 -- Flagged HasRestrictions in the Forever docs. Never called, never registered.
@@ -84,6 +111,9 @@ local RESTRICTED_FUNCTIONS = {
     ["C_CombatLogSecure.GetCurrentEntryInfo"] = "HasRestrictions",
     ["CombatLogGetCurrentEventInfo"] = "deprecation alias of the restricted combat-log getter; not in the docs, not called",
 }
+
+-- The tables above, for a test to add an entry to.
+Probe.restrictedEvents, Probe.restrictedFunctions = RESTRICTED_EVENTS, RESTRICTED_FUNCTIONS
 
 local DEATH_RECAP_EVENTS = 3
 
@@ -805,6 +835,497 @@ function Probe:AuditUI()
     return audit
 end
 
+--------------------------------------------------------------------------------
+-- Battleground widgets, nearby players, duels
+--------------------------------------------------------------------------------
+-- What does the client let an addon read for a battleground box, a nearby-enemies list and duel tracking?
+-- Everything below runs only while armed, reads under pcall, never stores a secret and never sends anything.
+-- Every API call goes through call(), which refuses a function listed in RESTRICTED_FUNCTIONS and returns
+-- "skipped: restricted" instead. None of the functions used here is flagged HasRestrictions in the docs
+-- (UIWidgetManager, NamePlate, Unit, DuelInfo, ChatInfo); the list is the guard if a later build flags one.
+
+local WIDGET_CAP = 60       -- samples kept per battleground map
+local WIDGET_GAP = 10       -- seconds between two samples of one widget
+local WIDGET_LIST_MAX = 40  -- widgets read per set
+local NEARBY_CAP = 150      -- nearby-player samples kept
+local NEARBY_GAP = 60       -- seconds between two samples of one unit (or of one source when the name is secret)
+local NEARBY_SEEN_MAX = 500 -- remembered units before the table is reset
+local RESTRICTION_GAP = 60  -- seconds between two reads of the addon restriction states
+local DUEL_CAP = 50         -- duel records kept
+
+-- Widget set getters (UIWidgetManagerDocumentation.lua); the first three are the sets the task names.
+local WIDGET_SETS = {
+    { "topCenter", "GetTopCenterWidgetSetID" },
+    { "belowMinimap", "GetBelowMinimapWidgetSetID" },
+    { "powerBar", "GetPowerBarWidgetSetID" },
+    { "objectiveTracker", "GetObjectiveTrackerWidgetSetID" },
+}
+
+-- UIWidgetVisualizationType value -> { name, visualization-info getter } (UIWidgetManagerSharedDocumentation.lua
+-- for the enum, UIWidgetManagerDocumentation.lua for the getter names, which are not uniform).
+local WIDGET_TYPES = {
+    [0] = { "IconAndText", "GetIconAndTextWidgetVisualizationInfo" },
+    [1] = { "CaptureBar", "GetCaptureBarWidgetVisualizationInfo" },
+    [2] = { "StatusBar", "GetStatusBarWidgetVisualizationInfo" },
+    [3] = { "DoubleStatusBar", "GetDoubleStatusBarWidgetVisualizationInfo" },
+    [4] = { "IconTextAndBackground", "GetIconTextAndBackgroundWidgetVisualizationInfo" },
+    [5] = { "DoubleIconAndText", "GetDoubleIconAndTextWidgetVisualizationInfo" },
+    [6] = { "StackedResourceTracker", "GetStackedResourceTrackerWidgetVisualizationInfo" },
+    [7] = { "IconTextAndCurrencies", "GetIconTextAndCurrenciesWidgetVisualizationInfo" },
+    [8] = { "TextWithState", "GetTextWithStateWidgetVisualizationInfo" },
+    [9] = { "HorizontalCurrencies", "GetHorizontalCurrenciesWidgetVisualizationInfo" },
+    [10] = { "BulletTextList", "GetBulletTextListWidgetVisualizationInfo" },
+    [11] = { "ScenarioHeaderCurrenciesAndBackground", "GetScenarioHeaderCurrenciesAndBackgroundWidgetVisualizationInfo" },
+    [12] = { "TextureAndText", "GetTextureAndTextVisualizationInfo" },
+    [13] = { "SpellDisplay", "GetSpellDisplayVisualizationInfo" },
+    [14] = { "DoubleStateIconRow", "GetDoubleStateIconRowVisualizationInfo" },
+    [15] = { "TextureAndTextRow", "GetTextureAndTextRowVisualizationInfo" },
+    [16] = { "ZoneControl", "GetZoneControlVisualizationInfo" },
+    [17] = { "CaptureZone", "GetCaptureZoneVisualizationInfo" },
+    [18] = { "TextureWithAnimation", "GetTextureWithAnimationVisualizationInfo" },
+    [19] = { "DiscreteProgressSteps", "GetDiscreteProgressStepsVisualizationInfo" },
+    [20] = { "ScenarioHeaderTimer", "GetScenarioHeaderTimerWidgetVisualizationInfo" },
+    [21] = { "TextColumnRow", "GetTextColumnRowVisualizationInfo" },
+    [22] = { "Spacer", "GetSpacerVisualizationInfo" },
+    [23] = { "UnitPowerBar", "GetUnitPowerBarWidgetVisualizationInfo" },
+    [24] = { "FillUpFrames", "GetFillUpFramesWidgetVisualizationInfo" },
+    [25] = { "TextWithSubtext", "GetTextWithSubtextWidgetVisualizationInfo" },
+    [26] = { "MapPinAnimation", "GetMapPinAnimationWidgetVisualizationInfo" },
+    [27] = { "ItemDisplay", "GetItemDisplayVisualizationInfo" },
+    [28] = { "TugOfWar", "GetTugOfWarWidgetVisualizationInfo" },
+    [29] = { "ScenarioHeaderDelves", "GetScenarioHeaderDelvesWidgetVisualizationInfo" },
+    [30] = { "ButtonHeader", "GetButtonHeaderWidgetVisualizationInfo" },
+    [31] = { "PreyHuntProgress", "GetPreyHuntProgressWidgetVisualizationInfo" },
+}
+
+-- What is read of a nearby unit: { key, function, arguments for a unit token }.
+local function unitArg(unit) return unit end
+local function playerAndUnit(unit) return "player", unit end
+local NEARBY_READS = {
+    { "level", "UnitLevel", unitArg },
+    { "class", "UnitClass", unitArg },
+    { "race", "UnitRace", unitArg },
+    { "isEnemy", "UnitIsEnemy", playerAndUnit },
+    { "canAttack", "UnitCanAttack", playerAndUnit },
+    { "faction", "UnitFactionGroup", unitArg },
+    { "isPVP", "UnitIsPVP", unitArg },
+    { "guild", "GetGuildInfo", unitArg },
+    { "deadOrGhost", "UnitIsDeadOrGhost", unitArg },
+}
+
+-- Runtime only (not saved): when each widget was last sampled and what it looked like, when each unit was
+-- last sampled, and when the restriction states were last read.
+local widgetSampled = {}
+local nearbySeen, nearbySeenCount = {}, 0
+local lastRestrictionRead
+local duelPatterns -- built from the client's DUEL_* global strings the first time they are needed
+
+local function pack(...) return { n = select("#", ...), ... } end
+
+-- "Namespace.Function" or "Function" -> the function, or nil.
+local function resolve(q)
+    local ns, name = q:match("^(.-)%.(.+)$")
+    if ns then
+        local t = _G[ns]
+        if type(t) == "table" then return t[name] end
+        return nil
+    end
+    return _G[q]
+end
+
+-- Call q(...) under pcall unless q is restricted. Returns nil and the packed results (res[1] is pcall's
+-- flag, the values start at res[2]), or a string saying why there are none.
+local function call(q, ...)
+    if RESTRICTED_FUNCTIONS[q] then return SKIPPED end
+    local fn = resolve(q)
+    if type(fn) ~= "function" then return "unavailable" end
+    local res = pack(pcall(fn, ...))
+    if not res[1] then return "error: " .. tostring(res[2]) end
+    return nil, res
+end
+
+local function plainNumber(v)
+    if isSecret(v) then return nil end
+    if type(v) == "number" then return v end
+    return nil
+end
+
+local function plainString(v)
+    if isSecret(v) then return nil end
+    if type(v) == "string" then return v end
+    return nil
+end
+
+-- One API result as a record: { v = the value (secret as "<secret>"), t = its type, secret = true if secret,
+-- more = the further return values }. A string when the call was skipped, unavailable or raised.
+local function readField(q, ...)
+    local why, res = call(q, ...)
+    if why then return why end
+    if res.n == 1 then return "<nothing>" end
+    local v = res[2]
+    local rec = { v = safe(v), t = type(v) }
+    if isSecret(v) then rec.secret = true end
+    if res.n > 2 then
+        rec.more = {}
+        for i = 3, res.n do
+            local extra = res[i]
+            rec.more[i - 2] = { v = safe(extra), t = type(extra), secret = isSecret(extra) or nil }
+        end
+    end
+    return rec
+end
+
+-- The value of a field record when it is plain, else nil.
+local function plainOf(field)
+    if type(field) == "table" and not field.secret then return field.v end
+    return nil
+end
+
+-- Insert into a ring buffer.
+local function ringAdd(list, entry, cap)
+    list[#list + 1] = entry
+    while #list > cap do table.remove(list, 1) end
+end
+
+-- true when now is far enough after last (a clock that went backwards, as after a restart, counts as far enough).
+local function gapElapsed(last, now, gap)
+    return last == nil or now < last or now - last >= gap
+end
+
+local function instanceNow()
+    local out = {}
+    local why, res = call("IsInInstance")
+    if not why then
+        out.inInstance = (not isSecret(res[2])) and res[2] == true or nil
+        out.instanceType = plainString(res[3])
+    end
+    why, res = call("GetInstanceInfo")
+    if not why then
+        out.infoType = plainString(res[3])
+        out.mapID = plainNumber(res[9])
+        out.name = plainString(res[2])
+    end
+    return out
+end
+
+--- Battleground widgets -------------------------------------------------------
+
+-- A visualization-info table as { field = { v, t } }; secrets as "<secret>" (the type name is kept).
+local function describe(info)
+    if isSecret(info) then return SECRET end
+    if type(info) ~= "table" then return { value = { v = safe(info), t = type(info) } } end
+    local out, n = {}, 0
+    local ok, err = pcall(function()
+        for k, v in pairs(info) do
+            n = n + 1
+            if n > 60 then out["<truncated>"] = true break end
+            local key = (type(k) == "number" or type(k) == "string") and k or tostring(type(k))
+            out[key] = { v = safe(v), t = type(v), secret = isSecret(v) or nil }
+        end
+    end)
+    if not ok then out["<error>"] = tostring(err) end
+    return out
+end
+
+local function sameInfo(a, b)
+    if a == b then return true end
+    if type(a) ~= "table" or type(b) ~= "table" then return false end
+    for k, v in pairs(a) do
+        if not sameInfo(v, b[k]) then return false end
+    end
+    for k in pairs(b) do
+        if a[k] == nil then return false end
+    end
+    return true
+end
+
+local function widgetRecord(mapID, name)
+    local p = db()
+    p.widgets = p.widgets or {}
+    local rec = p.widgets[mapID]
+    if not rec then
+        rec = { mapID = mapID, name = name, widgets = {}, samples = {}, sets = {}, getters = {}, scans = 0 }
+        p.widgets[mapID] = rec
+        -- Which visualization getters this client has, once per map.
+        for _, entry in pairs(WIDGET_TYPES) do
+            local q = "C_UIWidgetManager." .. entry[2]
+            rec.getters[entry[2]] = RESTRICTED_FUNCTIONS[q] and SKIPPED or (type(resolve(q)) == "function")
+        end
+    end
+    rec.t = time()
+    return rec
+end
+
+local function readWidget(rec, setKey, widgetID, widgetType)
+    local w = rec.widgets[widgetID]
+    if not w then
+        local entry = WIDGET_TYPES[widgetType]
+        w = { set = setKey, type = widgetType, typeName = entry and entry[1] or "unknown", getter = entry and entry[2] or "unknown type", updates = 0 }
+        rec.widgets[widgetID] = w
+    end
+    local info
+    if WIDGET_TYPES[widgetType] then
+        local why, res = call("C_UIWidgetManager." .. WIDGET_TYPES[widgetType][2], widgetID)
+        if why then
+            info = why
+        elseif res.n == 1 then
+            info = "<nothing>"
+        else
+            info = describe(res[2])
+        end
+    else
+        info = "unknown widget type"
+    end
+    w.updates = w.updates + 1
+    if w.firstInfo == nil then w.firstInfo = info end
+    w.lastInfo = info
+    -- One sample per widget per WIDGET_GAP seconds, and only when it changed since the last sample.
+    local key = rec.mapID .. ":" .. widgetID
+    local now = GetTime()
+    local seen = widgetSampled[key]
+    if (not seen or (gapElapsed(seen.gt, now, WIDGET_GAP) and not sameInfo(seen.info, info))) then
+        widgetSampled[key] = { gt = now, info = info }
+        ringAdd(rec.samples, { t = time(), widgetID = widgetID, info = info }, WIDGET_CAP)
+    end
+end
+
+-- Every widget of every set the docs expose a getter for.
+local function scanWidgets(rec)
+    rec.scans = rec.scans + 1
+    rec.scanned = true
+    for _, set in ipairs(WIDGET_SETS) do
+        local key = set[1]
+        local why, res = call("C_UIWidgetManager." .. set[2])
+        local setID = (not why) and plainNumber(res[2]) or nil
+        rec.sets[key] = setID or why or safe(res[2])
+        if setID then
+            local lwhy, lres = call("C_UIWidgetManager.GetAllWidgetsBySetID", setID)
+            if lwhy then
+                rec.sets[key .. "Widgets"] = lwhy
+            else
+                local list = lres[2]
+                if isSecret(list) or type(list) ~= "table" then
+                    rec.sets[key .. "Widgets"] = SECRET
+                else
+                    local count = 0
+                    for i = 1, math.min(#list, WIDGET_LIST_MAX) do
+                        local ok, id, wtype = pcall(function() return list[i].widgetID, list[i].widgetType end)
+                        id, wtype = ok and plainNumber(id), ok and plainNumber(wtype)
+                        if id and wtype then
+                            count = count + 1
+                            readWidget(rec, key, id, wtype)
+                        end
+                    end
+                    rec.sets[key .. "Widgets"] = count
+                end
+            end
+        end
+    end
+    rec.setID = type(rec.sets.topCenter) == "number" and rec.sets.topCenter or nil
+end
+
+-- source: "enter" (zone change or entering the world), "all" (UPDATE_ALL_UI_WIDGETS) or the UPDATE_UI_WIDGET
+-- payload. Does nothing outside a battleground.
+local function onWidgets(source, payload)
+    if not db().armed then return end
+    local now = instanceNow()
+    if now.infoType ~= "pvp" or not now.mapID then return end
+    local rec = widgetRecord(now.mapID, now.name)
+    if type(source) == "table" and rec.scanned then
+        local ok, id, wtype, setID = pcall(function() return source.widgetID, source.widgetType, source.widgetSetID end)
+        id, wtype = ok and plainNumber(id), ok and plainNumber(wtype)
+        if id and wtype then
+            local key = "other"
+            for _, set in ipairs(WIDGET_SETS) do
+                if setID ~= nil and rec.sets[set[1]] == plainNumber(setID) then key = set[1] break end
+            end
+            readWidget(rec, key, id, wtype)
+            return
+        end
+    end
+    scanWidgets(rec)
+end
+
+--- Nearby players ----------------------------------------------------------------
+
+local function nearbyStat(name)
+    local p = db()
+    p.nearbyStats = p.nearbyStats or {}
+    p.nearbyStats[name] = (p.nearbyStats[name] or 0) + 1
+end
+
+-- NAME_PLATE_UNIT_ADDED, PLAYER_TARGET_CHANGED, UPDATE_MOUSEOVER_UNIT: unit is the token to read.
+local function onNearby(source, unit)
+    if not db().armed then return end
+    if isSecret(unit) or type(unit) ~= "string" then nearbyStat("secretToken") return end
+    nearbyStat(source)
+    local exists = readField("UnitExists", unit)
+    if type(exists) == "table" and not exists.secret and exists.v == false then return end
+    -- Players only; a secret answer is itself a finding, so the unit is kept.
+    local isPlayer = readField("UnitIsPlayer", unit)
+    if type(isPlayer) == "table" and not isPlayer.secret and isPlayer.v == false then
+        nearbyStat("notPlayer")
+        return
+    end
+
+    local fields = { isPlayer = isPlayer, guid = readField("UnitGUID", unit), name = readField("UnitName", unit) }
+    -- One sample per unit per NEARBY_GAP seconds: by GUID, else by name, else (both secret) by source.
+    local id = plainOf(fields.guid)
+    local key
+    if type(id) == "string" then
+        key = "g:" .. id
+    elseif type(plainOf(fields.name)) == "string" then
+        key = "n:" .. plainOf(fields.name)
+    else
+        key = "s:" .. source
+    end
+    local now = GetTime()
+    if not gapElapsed(nearbySeen[key], now, NEARBY_GAP) then
+        nearbyStat("deduped")
+        return
+    end
+    if nearbySeen[key] == nil then
+        nearbySeenCount = nearbySeenCount + 1
+        if nearbySeenCount > NEARBY_SEEN_MAX then
+            nearbySeen, nearbySeenCount = {}, 1
+        end
+    end
+    nearbySeen[key] = now
+
+    for _, read in ipairs(NEARBY_READS) do
+        fields[read[1]] = readField(read[2], read[3](unit))
+    end
+    local sample = { t = time(), gt = now, source = source, unit = unit, fields = fields }
+    local where = instanceNow()
+    sample.inInstance = where.inInstance == true
+    sample.instanceType = where.instanceType
+    -- The name plate: is there a frame for the unit, and how many plates exist.
+    local plate = {}
+    local why, res = call("C_NamePlate.GetNamePlateForUnit", unit)
+    if why then
+        plate.frame = why
+    elseif isSecret(res[2]) then
+        plate.frame = SECRET
+    else
+        plate.frame = res[2] ~= nil
+    end
+    why, res = call("C_NamePlate.GetNamePlates")
+    if why then
+        plate.count = why
+    elseif isSecret(res[2]) then
+        plate.count = SECRET
+    elseif type(res[2]) == "table" then
+        plate.count = #res[2]
+    else
+        plate.count = type(res[2])
+    end
+    sample.plate = plate
+    if gapElapsed(lastRestrictionRead, now, RESTRICTION_GAP) then
+        lastRestrictionRead = now
+        sample.restrictions = restrictionStates()
+    end
+    local p = db()
+    p.nearby = p.nearby or {}
+    ringAdd(p.nearby, sample, NEARBY_CAP)
+end
+
+--- Duels ----------------------------------------------------------------------------
+
+-- A Lua pattern for one client format string ("%1$s has defeated %2$s"), and the argument number of each
+-- capture. Placeholders become captures, everything else is matched literally.
+local function patternFromFormat(fmt)
+    local out, order, i, n = { "^" }, {}, 1, #fmt
+    while i <= n do
+        local c = fmt:sub(i, i)
+        if c == "%" then
+            local s, e, pos, kind = fmt:find("^%%(%d*)%$?([sd])", i)
+            if s then
+                out[#out + 1] = kind == "d" and "(%d+)" or "(.-)"
+                order[#order + 1] = tonumber(pos) or (#order + 1)
+                i = e + 1
+            else
+                out[#out + 1] = "%%"
+                i = i + (fmt:sub(i + 1, i + 1) == "%" and 2 or 1)
+            end
+        else
+            out[#out + 1] = c:find("[%^%$%(%)%.%[%]%*%+%-%?]") and ("%" .. c) or c
+            i = i + 1
+        end
+    end
+    out[#out + 1] = "$"
+    return table.concat(out), order
+end
+
+-- The client's DUEL_* global strings as patterns, keyed by global name. The names found are saved once.
+local function buildDuelPatterns()
+    local list, found = {}, {}
+    local ok, err = pcall(function()
+        for key, value in pairs(_G) do
+            if type(key) == "string" and key:find("^DUEL_") and type(value) == "string" and not isSecret(value) then
+                found[key] = value
+                local pattern, order = patternFromFormat(value)
+                list[#list + 1] = { name = key, pattern = pattern, order = order }
+            end
+        end
+    end)
+    table.sort(list, function(a, b) return a.name < b.name end)
+    local p = db()
+    p.duelStrings = found
+    if not ok then p.duelStrings["<error>"] = tostring(err) end
+    return list
+end
+
+local function duelStat(name)
+    local p = db()
+    p.duelStats = p.duelStats or {}
+    p.duelStats[name] = (p.duelStats[name] or 0) + 1
+end
+
+local function duelRecord(event, ...)
+    local p = db()
+    p.duels = p.duels or {}
+    local rec = { t = time(), gt = GetTime(), event = event }
+    local n = select("#", ...)
+    if n > 0 then
+        rec.args = {}
+        for i = 1, n do rec.args[i] = safe((select(i, ...))) end
+    end
+    local where = instanceNow()
+    rec.inInstance = where.inInstance == true
+    ringAdd(p.duels, rec, DUEL_CAP)
+    return rec
+end
+
+local function onDuelEvent(event, ...)
+    if not db().armed then return end
+    duelStat(event)
+    duelRecord(event, ...)
+end
+
+-- CHAT_MSG_SYSTEM: a message that matches a DUEL_* global string is kept; everything else is only counted.
+local function onSystemMessage(text, ...)
+    if not db().armed then return end
+    duelStat("CHAT_MSG_SYSTEM")
+    if isSecret(text) then
+        duelStat("systemTextSecret")
+        return
+    end
+    if type(text) ~= "string" then return end
+    duelPatterns = duelPatterns or buildDuelPatterns()
+    for _, entry in ipairs(duelPatterns) do
+        local caps = pack(text:match(entry.pattern))
+        if caps[1] ~= nil then
+            local rec = duelRecord("CHAT_MSG_SYSTEM")
+            rec.matched, rec.text = entry.name, text
+            rec.captures = {}
+            for k, argNo in ipairs(entry.order) do rec.captures[argNo] = caps[k] end
+            rec.sender = safe((...))
+            duelStat("systemMatched")
+            return
+        end
+    end
+end
+
 -- PARTY_KILL: are the GUIDs secret, in or out of a battleground?
 local function onPartyKill(attacker, target)
     local entry = { t = time(), gt = GetTime(), event = "PARTY_KILL" }
@@ -925,6 +1446,24 @@ local function onEvent(_, event, ...)
         onQuestWindow(event)
     elseif event == "QUEST_TURNED_IN" then
         onQuestTurnedIn(...)
+    elseif event == "ZONE_CHANGED_NEW_AREA" or event == "PLAYER_ENTERING_WORLD" then
+        push(event, ...)
+        onWidgets("enter")
+    elseif event == "UPDATE_ALL_UI_WIDGETS" then
+        onWidgets("all")
+    elseif event == "UPDATE_UI_WIDGET" then
+        onWidgets((...))
+    elseif event == "NAME_PLATE_UNIT_ADDED" then
+        onNearby("nameplate", (...))
+    elseif event == "PLAYER_TARGET_CHANGED" then
+        onNearby("target", "target")
+    elseif event == "UPDATE_MOUSEOVER_UNIT" then
+        onNearby("mouseover", "mouseover")
+    elseif event == "DUEL_REQUESTED" or event == "DUEL_TO_THE_DEATH_REQUESTED" or event == "DUEL_INBOUNDS"
+        or event == "DUEL_OUTOFBOUNDS" or event == "DUEL_FINISHED" then
+        onDuelEvent(event, ...)
+    elseif event == "CHAT_MSG_SYSTEM" then
+        onSystemMessage(...)
     else
         push(event, ...)
     end
@@ -985,14 +1524,18 @@ function Probe:HandleCommand(arg)
     elseif arg == "clear" then
         p.log = {}
         p.scoreboard = {}
+        p.widgets, p.nearby, p.nearbyStats = {}, {}, nil
+        p.duels, p.duelStats, p.duelStrings = {}, nil, nil
+        widgetSampled, nearbySeen, nearbySeenCount, lastRestrictionRead, duelPatterns = {}, {}, 0, nil, nil
         watch = nil
-        say("Probe log and scoreboard attempts cleared.")
+        say("Probe log, scoreboard attempts, widgets, nearby players and duels cleared.")
     elseif arg == "guild" or arg == "group" then
         self:TestMessaging(arg)
     elseif arg == "ui" then
         self:AuditUI()
     elseif arg == "status" then
-        local quests, pvpQuests = 0, 0
+        local quests, pvpQuests, maps = 0, 0, 0
+        for _ in pairs(p.widgets or {}) do maps = maps + 1 end
         for _, rec in pairs(p.quests or {}) do
             quests = quests + 1
             if rec.pvp then pvpQuests = pvpQuests + 1 end
@@ -1001,7 +1544,10 @@ function Probe:HandleCommand(arg)
             .. "/" .. LOG_CAP .. ", scoreboard watches: " .. #(p.scoreboard or {})
             .. ", snapshot: " .. (p.snapshot and "yes" or "no")
             .. ", quests seen: " .. quests .. " (" .. pvpQuests .. " paid honor, rank points or marks)"
-            .. ", message tests: " .. #(p.messaging or {}))
+            .. ", message tests: " .. #(p.messaging or {})
+            .. ", widget maps seen: " .. maps
+            .. ", nearby samples: " .. #(p.nearby or {}) .. "/" .. NEARBY_CAP
+            .. ", duel records: " .. #(p.duels or {}) .. "/" .. DUEL_CAP)
     else
         self:TakeSnapshot()
         say("Probe snapshot saved to HonorLogDB.probe.snapshot (written to disk on /reload or logout).")
