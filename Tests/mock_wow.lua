@@ -394,6 +394,8 @@ for _, e in ipairs({
     "PLAYER_PVP_RANK_CHANGED", "MAJOR_FACTION_RENOWN_LEVEL_CHANGED", "ADDON_RESTRICTION_STATE_CHANGED",
     "PARTY_KILL", "UPDATE_FACTION", "PLAYER_LEVEL_UP", "MERCHANT_SHOW", "MERCHANT_UPDATE", "MERCHANT_CLOSED", "PLAYER_LEAVING_WORLD",
     "QUEST_DETAIL", "QUEST_COMPLETE", "QUEST_TURNED_IN", "QUEST_LOG_UPDATE", "CHAT_MSG_ADDON", "PLAYER_REGEN_ENABLED",
+    "UPDATE_UI_WIDGET", "UPDATE_ALL_UI_WIDGETS", "NAME_PLATE_UNIT_ADDED", "PLAYER_TARGET_CHANGED", "UPDATE_MOUSEOVER_UNIT",
+    "DUEL_REQUESTED", "DUEL_TO_THE_DEATH_REQUESTED", "DUEL_INBOUNDS", "DUEL_OUTOFBOUNDS", "DUEL_FINISHED",
     "PLAYER_EQUIPMENT_CHANGED", "ACTIVE_TALENT_GROUP_CHANGED", "PLAYER_SPECIALIZATION_CHANGED", "ACTIVE_PLAYER_SPECIALIZATION_CHANGED",
 }) do M.knownEvents[e] = true end
 -- Known to the client but flagged HasRestrictions in the docs.
@@ -714,6 +716,7 @@ function UnitName(unit)
     else
         local u = M.units[unit]
         name = u and u.name or nil
+        if u and u.nameSecret then return M.newSecret() end
     end
     if name and M.twoWordNames then
         local first, last = name:match("^(%S+)%s+(.+)$")
@@ -728,7 +731,11 @@ function GetUnitName(unit)
 end
 function UnitFactionGroup() return M.faction, M.faction end
 M.level = 60 -- tests change it
-function UnitLevel() return M.level end
+function UnitLevel(unit)
+    local u = unit and unit ~= "player" and M.units[unit]
+    if u and u.level then return u.level end
+    return M.level
+end
 function UnitClass(unit)
     local u = unit and unit ~= "player" and M.units[unit]
     if u then return u.class, u.class, 1 end
@@ -764,6 +771,8 @@ M.npcGuid, M.npcGuidSecret = nil, false
 -- The player's own GUID: M.playerGuid overrides it (false = none), M.playerGuidSecret makes it secret.
 M.playerGuid, M.playerGuidSecret = nil, false
 function UnitGUID(unit)
+    local u = M.units[unit]
+    if u and u.guid then return u.guidSecret and M.newSecret() or u.guid end
     if unit == "npc" then return M.npcGuidSecret and M.newSecret() or M.npcGuid end
     if M.playerGuidSecret then return M.newSecret() end
     if M.playerGuid == false then return nil end
@@ -862,6 +871,51 @@ function UnitIsPlayer(unit) local u = M.units[unit]; return u ~= nil and u.playe
 function UnitIsEnemy(_, unit) local u = M.units[unit]; return u ~= nil and u.enemy == true end
 function UnitIsDeadOrGhost(unit) local u = M.units[unit]; return u ~= nil and u.dead == true end
 function UnitIsFeignDeath() return false end
+-- Probe stand-ins: a unit entry may carry canAttack, pvp, guild, plate (false = no name plate frame).
+function UnitCanAttack(_, unit) local u = M.units[unit]; return u ~= nil and u.enemy == true end
+function UnitIsPVP(unit) local u = M.units[unit]; return u ~= nil and u.pvp ~= false end
+function GetGuildInfo(unit) local u = M.units[unit]; if u and u.guild then return u.guild, "Member", 1 end end
+C_NamePlate = {
+    GetNamePlateForUnit = function(unit)
+        local u = M.units[unit]
+        if u and u.plate ~= false and tostring(unit):find("^nameplate") then return { unit = unit } end
+    end,
+    GetNamePlates = function()
+        local out = {}
+        for unit, u in pairs(M.units) do
+            if u.plate ~= false and tostring(unit):find("^nameplate") then out[#out + 1] = { unit = unit } end
+        end
+        return out
+    end,
+}
+-- UI widgets: M.widgets.sets[name] = setID, bySet[setID] = { { widgetID, widgetSetID, widgetType } },
+-- info[widgetID] = what its getter returns; calls[getterName] counts the calls. Only some getters exist,
+-- as only some are needed (the probe records which ones the client has).
+M.widgets = {
+    sets = { topCenter = 100, belowMinimap = 101, powerBar = 102, objectiveTracker = 103 },
+    bySet = {}, info = {}, calls = {},
+}
+local function widgetCall(name, fn)
+    return function(...)
+        M.widgets.calls[name] = (M.widgets.calls[name] or 0) + 1
+        return fn(...)
+    end
+end
+C_UIWidgetManager = {
+    GetTopCenterWidgetSetID = widgetCall("GetTopCenterWidgetSetID", function() return M.widgets.sets.topCenter end),
+    GetBelowMinimapWidgetSetID = widgetCall("GetBelowMinimapWidgetSetID", function() return M.widgets.sets.belowMinimap end),
+    GetPowerBarWidgetSetID = widgetCall("GetPowerBarWidgetSetID", function() return M.widgets.sets.powerBar end),
+    GetObjectiveTrackerWidgetSetID = widgetCall("GetObjectiveTrackerWidgetSetID", function() return M.widgets.sets.objectiveTracker end),
+    GetAllWidgetsBySetID = widgetCall("GetAllWidgetsBySetID", function(id) return M.widgets.bySet[id] or {} end),
+}
+for _, name in ipairs({ "GetStatusBarWidgetVisualizationInfo", "GetDoubleStatusBarWidgetVisualizationInfo",
+    "GetIconAndTextWidgetVisualizationInfo", "GetCaptureBarWidgetVisualizationInfo" }) do
+    C_UIWidgetManager[name] = widgetCall(name, function(id) return M.widgets.info[id] end)
+end
+-- The client's duel result strings (the real ones also carry "%1$s" style placeholders).
+DUEL_WINNER_KNOCKOUT = "%1$s has defeated %2$s in a duel."
+DUEL_WINNER_RETREAT = "%2$s has fled from %1$s in a duel."
+DUEL_COUNTDOWN = "Duel starting: %d"
 -- Death recap events the client would return: { timestamp, sourceGUID, sourceName, spellName, amount }.
 M.recap = {}
 C_DeathRecap = {

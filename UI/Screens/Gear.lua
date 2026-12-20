@@ -49,7 +49,7 @@ end
 
 -- "about 36 games", or what to do when the count would rest on a guessed rate (no game measured yet).
 local function gamesText(n, measured)
-    if measured == false then return L["play a game to measure"] end
+    if measured == false then return L["Play a game to measure"] end
     n = num(n) or 0
     return n == 1 and L["about 1 game"] or string.format(L["about %d games"], n)
 end
@@ -84,6 +84,17 @@ local function resolveState()
         end
     end
     if not chosen and gps[1] then chosen = { itemID = gps[1].itemID, gp = gps[1], index = 1 } end
+    -- first run: nothing chosen and nothing to choose, so the middle pane shows the top recommendation (what it
+    -- takes, who sells it) with an Add button
+    if not chosen and #gps == 0 then
+        local list = Vendors.ReadRecommended(1)
+        local top = type(list) == "table" and list[1] or nil
+        if top and num(top.itemID) then
+            chosen = { itemID = top.itemID, preview = true, name = str(top.name),
+                gp = type(top.progress) == "table" and top.progress or safe(HonorLog.GetGoalProgress, HonorLog, top.itemID) }
+            if not chosen.gp then chosen = nil end
+        end
+    end
     return { gps = gps, bought = bought, chosen = chosen }
 end
 
@@ -98,8 +109,11 @@ local A_HEIGHT_TOTALS = PANEL_H - A_AREA_TOP - 40 - TOTALS_H - 8
 local A_HEIGHT_PLAIN = PANEL_H - A_AREA_TOP - 40
 -- With two goals or more a row under the header holds Sort by priority, and the list starts under it.
 local SORT_H, SORT_W = 22, 112
--- The empty list: the top three recommendations under the sentence, each 50 high
-local REC_SHOWN, REC_ROW_H, REC_TOP = 3, 50, 96
+-- The empty list: the top three recommendations under the sentence, each 66 high so the reason can take three lines
+local REC_SHOWN, REC_ROW_H, REC_TOP = 3, 66, 96
+local REC_TEXT_W = A_W - 52 - 12 - 52 - 4
+local REC_REASON_LINES = 3
+GearScreen.REC_REASON_LINES, GearScreen.REC_TEXT_W = REC_REASON_LINES, REC_TEXT_W
 
 -- A goal row: icon, then name over status, then the percent over its bar at the right.
 local GOAL_SIDE_W = 44
@@ -238,12 +252,19 @@ local function buildGoalsList(inset)
         row.icon:SetPoint("LEFT", row, "LEFT", 12, 0)
         row.cell = CreateFrame("Frame", nil, row)
         row.cell:SetPoint("LEFT", row, "LEFT", 52, 0)
-        row.cell:SetSize(A_W - 52 - 12 - 52 - 4, 34)
+        row.cell:SetSize(REC_TEXT_W, REC_ROW_H - 8)
         row.cell:EnableMouse(true)
-        row.name = fixedText(row.cell, "value", A_W - 52 - 12 - 52 - 4)
+        row.name = fixedText(row.cell, "value", REC_TEXT_W)
         row.name:SetPoint("TOPLEFT", row.cell, "TOPLEFT", 0, 0)
-        row.reason = fixedText(row.cell, "grey", A_W - 52 - 12 - 52 - 4)
-        row.reason:SetPoint("TOPLEFT", row.cell, "TOPLEFT", 0, -19)
+        -- the reason wraps instead of being cut (the first sentence, three lines at most); the whole text is
+        -- also the tooltip
+        row.reason = Kit:Text(row.cell, "grey")
+        row.reason:SetWidth(REC_TEXT_W)
+        row.reason:SetWordWrap(true)
+        row.reason:SetMaxLines(REC_REASON_LINES)
+        row.reason:SetJustifyV("TOP")
+        row.reason:SetHeight(REC_REASON_LINES * 13)
+        row.reason:SetPoint("TOPLEFT", row.cell, "TOPLEFT", 0, -18)
         row.cell:SetScript("OnEnter", function(self) showTooltip(self, self.tip) end)
         row.cell:SetScript("OnLeave", function() GameTooltip:Hide() end)
         row.add = Kit:Button(row, L["Add"], "small")
@@ -395,7 +416,9 @@ local function refreshRecommendations(a, empty)
             row.honorLogItemID = e.itemID
             row.icon:SetItem(e.itemID)
             row.name:SetText(Kit:QualityHex(row.icon.honorLogQuality) .. (str(e.name) or "") .. "|r")
-            row.reason:SetText(str(e.reason) or "")
+            -- the first sentence here ("+20 item levels over X"); the rest is in the tooltip and the detail pane
+            local reason = str(e.reason) or ""
+            row.reason:SetText(reason:match("^(.-)%. ") or reason)
             row.cell.tip = (str(e.name) or "") .. "\n" .. Vendors.ReasonTip(e, byID)
         end
     end
@@ -655,7 +678,11 @@ local function refreshButtons(b, chosen, state)
         button:Show()
     end
     set(list[1], L["Try it on"], function() Kit:PreviewItem(itemID) end, true)
-    if chosen.bought then
+    if chosen.preview then
+        set(list[2], L["Add to goals"], function() HonorLog:AddGoal(itemID) end, true)
+        list[3]:Hide()
+        list[4]:Hide()
+    elseif chosen.bought then
         set(list[2], L["Put back"], function() HonorLog:RestoreGoal(itemID) end, true)
         set(list[3], L["Remove"], function() HonorLog:RemoveCompletedGoal(itemID) end, true)
         list[4]:Hide()
@@ -754,7 +781,7 @@ local function refreshDetail(b, state)
     local gp = chosen.gp
     local item = gp and gp.item or safe(HonorLog.GetGearItem, HonorLog, itemID)
     b.icon:SetItem(itemID)
-    local name = str(gp and gp.name or item and item.name or HonorLog:GetGearName(itemID)) or ""
+    local name = chosen.name or str(gp and gp.name or item and item.name or HonorLog:GetGearName(itemID)) or ""
     b.name:SetText(Kit:QualityHex(b.icon.honorLogQuality) .. name .. "|r")
     local sub = {}
     if item then
@@ -827,7 +854,7 @@ local function refreshDetail(b, state)
     if complete then
         b.readyValue:ClearAllPoints()
         b.readyValue:SetPoint("BOTTOMLEFT", b.inset, "BOTTOMLEFT", 12, 51)
-        b.readyValue:SetText(L["Ready to purchase"])
+        b.readyValue:SetText(L["Ready to buy"])
         color(b.readyValue, "green")
     else
         b.readyValue:ClearAllPoints()

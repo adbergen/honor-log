@@ -51,7 +51,8 @@ local LIST_AREA_H = BODY_H - 16 -- 444
 local TITLE_H, ROW_H = 22, 24
 local GROUP_ROWS, MATCH_ROWS = 5, 30
 local FIGHTS = 6
-local FIGHT_Y, FIGHT_H = 298, 22
+local FIGHT_H = 22
+local SECTION_GAP = 14 -- between the end of one section and the next header, the same for all three
 local PLACE_KEY = "honorLogPlayers" -- the one pin every place on this screen uses
 local DOT = "\194\183"
 
@@ -396,6 +397,7 @@ local function buildDetail(root)
         el:ClearAllPoints()
         el:SetPoint("TOPLEFT", inset, "TOPLEFT", x, -y)
     end
+    d.at = at
     -- every part that is drawn per player, so a redraw can hide them all first
     local function track(el)
         d.shown[#d.shown + 1] = el
@@ -407,10 +409,16 @@ local function buildDetail(root)
         if right then fs:SetJustifyH("RIGHT") end
         return fs
     end
-    local function header(label, y)
-        local h = track(Kit:Header(inset, label))
+    -- a header can move: the sections follow each other, so its y is set again on every draw
+    local function placeHeader(h, y)
+        h:ClearAllPoints()
         h:SetPoint("TOPLEFT", inset, "TOPLEFT", 12, -y)
         h:SetPoint("TOPRIGHT", inset, "TOPRIGHT", -12, -y)
+    end
+    d.placeHeader = placeHeader
+    local function header(label, y)
+        local h = track(Kit:Header(inset, label))
+        placeHeader(h, y)
         return h
     end
 
@@ -455,16 +463,17 @@ local function buildDetail(root)
     d.fights = {}
     for i = 1, FIGHTS do
         local f = {}
-        local y = FIGHT_Y + (i - 1) * FIGHT_H
+        local y = 298 + (i - 1) * FIGHT_H -- a start: every draw sets the real y
         f.when = text("grey", 100, 12, y)
         f.result = text("value", 48, 112, y)
         f.place = track(Kit:PlaceLink(inset))
+        if HonorLog.WorldScreen and HonorLog.WorldScreen.HookPlaceTip then HonorLog.WorldScreen.HookPlaceTip(f.place) end
         at(f.place, 164, y - 1)
         f.none = text("grey", 160, 164, y)
         f.none:SetText("-")
         d.fights[i] = f
     end
-    d.fightNone = text("grey", DETAIL_INNER, 12, FIGHT_Y)
+    d.fightNone = text("grey", DETAIL_INNER, 12, 298)
 
     d.foot = Kit:FixedText(inset, "grey", DETAIL_INNER)
     d.foot:SetPoint("BOTTOMLEFT", inset, "BOTTOMLEFT", 12, 10)
@@ -495,12 +504,14 @@ local function setValue(fs, value, tone)
     color(fs, tone or "white")
 end
 
+-- Each section returns the y where it ends, and the next one starts SECTION_GAP below it: the pane has no gap
+-- that depends on which lines are shown.
 local function showBattlegrounds(d, met)
     d.bgHeader:Show()
     if not met or ((num(met.with) or 0) + (num(met.against) or 0)) == 0 then
         d.bgNone:SetText(L["No battleground games with this player yet."])
         d.bgNone:Show()
-        return
+        return 80 + 14
     end
     local with, withWins = num(met.with) or 0, num(met.withWins) or 0
     local against, againstWins = num(met.against) or 0, num(met.againstWins) or 0
@@ -511,7 +522,7 @@ local function showBattlegrounds(d, met)
         d.withBar:SetValue01(math.min(withWins, with) / with)
         d.withBar:Show()
     else
-        setValue(d.withValue, L["No games on your team"], "grey")
+        setValue(d.withValue, L["none yet"], "grey")
     end
     d.withValue:SetWidth(with > 0 and 130 or 200) -- the sentence takes the bar's room when there is no bar
     d.withValue:Show()
@@ -522,7 +533,7 @@ local function showBattlegrounds(d, met)
         d.againstBar:SetValue01(math.min(againstWins, against) / against)
         d.againstBar:Show()
     else
-        setValue(d.againstValue, L["No games against them"], "grey")
+        setValue(d.againstValue, L["none yet"], "grey")
     end
     d.againstValue:SetWidth(against > 0 and 130 or 200)
     d.againstValue:Show()
@@ -532,17 +543,25 @@ local function showBattlegrounds(d, met)
         local kb = num(met.kbBest) or 0
         if kb > 0 then setValue(d.kbValue, killingBlowsText(kb)) else setValue(d.kbValue, L["No killing blows"], "grey") end
         d.kbValue:Show()
+        return 138 + 14
     end
+    return 102 + 14
 end
 
-local function showWorld(d, world)
+local function showWorld(d, world, y)
+    d.placeHeader(d.worldHeader, y)
     d.worldHeader:Show()
     local kills, deaths = world and (num(world.kills) or 0) or 0, world and (num(world.deaths) or 0) or 0
     if kills + deaths == 0 then
+        d.at(d.worldNone, 12, y + 24)
         d.worldNone:SetText(L["Never fought outside a battleground."])
         d.worldNone:Show()
-        return
+        return y + 24 + 14
     end
+    d.at(d.yourKills, 12, y + 24)
+    d.at(d.theirKills, 12 + 166, y + 24)
+    d.at(d.split, 12, y + 44)
+    d.at(d.splitNote, 12, y + 58)
     d.yourKills:SetText(string.format(L["Your kills: %d"], kills))
     d.yourKills:Show()
     d.theirKills:SetText(string.format(L["Their kills: %d"], deaths))
@@ -553,13 +572,26 @@ local function showWorld(d, world)
     d.splitNote:Show()
     local seen = num(world.lastSeen)
     if seen and seen > 0 then
+        d.at(d.lastSeen, 12, y + 76)
         d.lastSeen:SetText(string.format(L["Last seen: %s"], whenText(seen)))
         d.lastSeen:Show()
+        return y + 76 + 14
     end
+    return y + 58 + 14
 end
 
-local function showFights(d, rows, name)
+local function showFights(d, rows, name, y)
+    d.placeHeader(d.fightHeader, y)
     d.fightHeader:Show()
+    local top = y + 24
+    d.at(d.fightNone, 12, top)
+    for i, f in ipairs(d.fights) do
+        local fy = top + (i - 1) * FIGHT_H
+        d.at(f.when, 12, fy)
+        d.at(f.result, 112, fy)
+        d.at(f.place, 164, fy - 1)
+        d.at(f.none, 164, fy)
+    end
     local used = 0
     for _, r in ipairs(rows) do
         if used < FIGHTS then
@@ -573,7 +605,14 @@ local function showFights(d, rows, name)
             local where = str(r.where)
             f.place:SetShown(where ~= nil)
             f.none:SetShown(where == nil)
-            if where then f.place:SetPlace(placeFor(r, where, name), (HonorLog.WorldLog and HonorLog.WorldLog:WhereLabel(r)) or where, 160) end
+            if where then
+                -- the subzone (or the zone) so it fits; the whole place is in the tooltip
+                local ws = HonorLog.WorldScreen
+                local short = ws and ws.ShortWhere(r) or where
+                local full = ws and ws.FullWhere(r) or where
+                f.place:SetPlace(placeFor(r, where, name), short, 160)
+                f.place.honorLogFullWhere = full ~= short and full or false
+            end
         end
     end
     if used == 0 then
@@ -599,10 +638,11 @@ local function showDetail(d, data)
         d.lastGame:SetText(string.format(L["Last game: %s"], whenText(last)))
         d.lastGame:Show()
     end
+    local bgEnd, worldEnd = 94, 94 + SECTION_GAP + 38
     runSteps({
-        function() showBattlegrounds(d, data.met) end,
-        function() showWorld(d, data.world) end,
-        function() showFights(d, data.rows, data.name) end,
+        function() bgEnd = showBattlegrounds(d, data.met) end,
+        function() worldEnd = showWorld(d, data.world, bgEnd + SECTION_GAP) end,
+        function() showFights(d, data.rows, data.name, worldEnd + SECTION_GAP) end,
     })
 end
 

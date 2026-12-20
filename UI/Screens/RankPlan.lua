@@ -55,7 +55,7 @@ local PLOT = { left = 44, right = 14, bottom = 22, top = 8 }
 local CAP_COLOR = { 1, 0.82, 0 }
 local POINTS_COLOR = { 0.88, 0.28, 0.25 }
 local PROJECTED_COLOR = { 0.78, 0.76, 0.71 }
-local GUIDE_RANKS = { 8, 12, 14 } -- ranks with a faint guide and a label at the left
+local GUIDE_STEP = 4 -- a faint guide and a label at the left for every fourth rank: R4, R8, R12
 
 local function buildChart(col)
     local inset = Kit:Inset(col)
@@ -122,10 +122,10 @@ local function refreshChart(c, info, pace)
     local function yOf(total) return PLOT.bottom + plotH * Kit.Clamp01((num(total) or 0) / maxTotal) end
     local line = Kit.COLORS.line
 
-    -- faint guides at rank 8, 12 and 14, and the zero line
+    -- faint guides at every fourth rank, and the zero line
     chart:Line(PLOT.left, PLOT.bottom, PLOT.left + plotW, PLOT.bottom, 1, line[1], line[2], line[3], 0.8)
     chart:Label(PLOT.left - 6, PLOT.bottom, "0", "grey", "RIGHT")
-    for _, rank in ipairs(GUIDE_RANKS) do
+    for rank = GUIDE_STEP, MAX_RANK, GUIDE_STEP do
         local y = yOf(Rank:TotalForRank(rank))
         chart:Line(PLOT.left, y, PLOT.left + plotW, y, 1, line[1], line[2], line[3], 0.28)
         chart:Label(PLOT.left - 6, y, "R" .. rank, "grey", "RIGHT")
@@ -174,7 +174,7 @@ local function refreshChart(c, info, pace)
         if series.gateLevel then
             local o = Kit.COLORS.orange
             chart:Dashed(previous[1], PLOT.bottom, previous[1], PLOT.bottom + plotH, 2, o[1], o[2], o[3], 1)
-            local text = string.format(L["Rank points start at level %d"], series.gateLevel)
+            local text = string.format(L["Rank Points start at level %d"], series.gateLevel)
             if previous[1] > COLUMN_WIDTH - 190 then
                 chart:Label(previous[1] - 6, PLOT.bottom + plotH - 6, text, "grey", "RIGHT", "orange")
             else
@@ -190,6 +190,7 @@ end
 -- Rank table
 --------------------------------------------------------------------------------
 
+local READY = "Interface\\RaidFrame\\ReadyCheck-Ready"
 local ROW_HEIGHT = 22
 local ICONS_PER_ROW = 3
 local COL = { badge = 6, title = 28, titleW = 116, points = 148, pointsW = 44, icons = 196, earliest = 292, earliestW = 98 }
@@ -250,6 +251,12 @@ local function buildTable(bottom)
         row.cell.text = Kit:Text(row.cell, "value")
         row.cell.text:SetPoint("LEFT", row.cell, "LEFT", 0, 0)
         row.cell.text:SetWidth(COL.earliestW)
+        -- a reached rank shows a quiet check instead of a word
+        row.cell.check = row.cell:CreateTexture(nil, "ARTWORK")
+        row.cell.check:SetSize(14, 14)
+        row.cell.check:SetPoint("LEFT", row.cell, "LEFT", 0, 0)
+        row.cell.check:SetTexture(READY)
+        row.cell.check:SetAlpha(0.6)
         row.cell.text:SetWordWrap(false)
         row.cell:SetScript("OnEnter", function(self) showTooltip(self, self.tip) end)
         row.cell:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -288,8 +295,9 @@ local function buildTable(bottom)
         end
 
         local text, name
+        row.cell.check:SetShown(state == "reached")
         if state == "reached" then
-            text, name = L["Reached"], "grey"
+            text, name = "", "grey"
         elseif state == "current" then
             text, name = L["You are here"], "gold"
         else
@@ -308,7 +316,7 @@ local function buildTable(bottom)
         end
         row.cell.text:SetText(text)
         color(row.cell.text, name)
-        row.cell.tip = text
+        row.cell.tip = state == "reached" and L["Reached"] or text
     end)
     return t
 end
@@ -399,7 +407,7 @@ local function buildPlan(side)
     p.title:SetWordWrap(false)
 
     p.pairs = {}
-    local labels = { L["Points to go"], L["At your pace"], L["Cap opens"], L["Unlocks"] }
+    local labels = { L["Points to go"], L["At your pace"], L["Weekly cap"], L["Unlocks"] }
     for i, text in ipairs(labels) do
         local y = -70 - (i - 1) * 15
         local label = Kit:Text(inset, "labelSmall")
@@ -440,7 +448,7 @@ local function holdBackText(plan)
     local by = plan.limitedBy
     if by == "level" then return string.format(L["Held back by level %d first."], plan.gateLevel or 0), "orange" end
     if by == "cap" then return L["Held back by the weekly cap."], "grey" end
-    if by == "nopoints" then return L["Your recent games gave no rank points."], "orange" end
+    if by == "nopoints" then return L["Your recent games gave no Rank Points."], "orange" end
     if by == "season" then return L["Not reachable this season."], "orange" end
     if by == "pace" then
         if plan.paceMeasured == false then return L["Play a battleground to measure your pace."], "grey" end
@@ -497,15 +505,18 @@ function refreshPlan(p, info, pace)
     if plan.gamesNeeded == nil or plan.paceMeasured == false then
         games = L["not measured yet"]
     else
-        games = Rank.PlanGames(plan) or "-"
+        games = (Rank.PlanGames(plan) or "-"):gsub("^~", "about ")
     end
     p.pairs[2].value:SetText(games)
     local capDate = plan.earliestDateByCap
     if capDate and capDate <= time() then
-        p.pairs[3].value:SetText(L["now"])
+        p.pairs[3].label:SetText(L["Weekly cap"])
+        p.pairs[3].value:SetText(L["allows it now"])
     elseif capDate then
+        p.pairs[3].label:SetText(L["Cap opens"])
         p.pairs[3].value:SetText(string.format(L["%s (week %d)"], Rank.FormatDate(capDate), plan.earliestWeekByCap or 0))
     else
+        p.pairs[3].label:SetText(L["Weekly cap"])
         p.pairs[3].value:SetText("-")
     end
 
@@ -532,12 +543,14 @@ end
 
 local GAME_ROWS, GAME_ROW_HEIGHT = 4, 14
 local GAME_LIST_TOP = 38
+local PER_GAME_HEIGHT = BOTTOM_HEIGHT - PLAN_HEIGHT - GAP
+local QUEST_HEIGHT = 26 -- two lines of 10 point text
 
 local function buildPerGame(side)
     local inset = Kit:Inset(side)
     inset:SetPoint("TOPLEFT", side, "TOPLEFT", 0, -(PLAN_HEIGHT + GAP))
     inset:SetPoint("BOTTOMRIGHT", side, "BOTTOMRIGHT", 0, 0)
-    local header = Kit:Header(inset, L["Rank points per game"])
+    local header = Kit:Header(inset, L["Rank Points per game"])
     header:SetPoint("TOPLEFT", inset, "TOPLEFT", 12, -6)
     header:SetPoint("TOPRIGHT", inset, "TOPRIGHT", -12, -6)
     for _, h in ipairs({ { L["Battleground"], 12 }, { L["Win"], 122 }, { L["Loss"], 158 } }) do
@@ -584,47 +597,53 @@ local function buildPerGame(side)
     g.quest = Kit:Text(inset, "grey")
     g.quest:SetWidth(SIDE_WIDTH - 24)
     g.quest:SetWordWrap(true)
-    g.quest:SetMaxLines(3)
+    g.quest:SetMaxLines(2)
     g.quest:SetJustifyV("TOP")
     return g
 end
 
 local function refreshPerGame(g, info)
     local list = safe(Rank.GetPointsPerResult, Rank) or {}
+    local zero = (safe(Rank.GetZeroPointBattlegrounds, Rank) or {})[1]
+    local quest = info and safe(Rank.GetWeeklyQuest, Rank, info)
+    -- the weekly quest sits at the box bottom in two lines; the rows and the zero-point note above it give way
+    local room = PER_GAME_HEIGHT - GAME_LIST_TOP - 6 - (quest and QUEST_HEIGHT + 6 or 0)
+    local zeroHeight = 0
+    if zero then
+        g.zero:SetText(safe(Rank.ZeroPointText, Rank, zero) or "")
+        zeroHeight = math.min(num(g.zero:GetStringHeight()) or 12, 26) + 4
+    end
+    local rowCount = math.max(1, math.min(#list, GAME_ROWS, math.floor((room - zeroHeight) / GAME_ROW_HEIGHT)))
     local shown = {}
-    for i = 1, math.min(#list, GAME_ROWS) do shown[i] = list[i] end
+    for i = 1, math.min(#list, rowCount) do shown[i] = list[i] end
     g.rows:SetData(shown)
     g.empty:SetShown(#shown == 0)
 
     local y = GAME_LIST_TOP + math.max(#shown, 1) * GAME_ROW_HEIGHT + 4
-    local zero = (safe(Rank.GetZeroPointBattlegrounds, Rank) or {})[1]
     g.zero:ClearAllPoints()
     if zero then
         g.zero:SetPoint("TOPLEFT", g.inset, "TOPLEFT", 12, -y)
-        g.zero:SetText(safe(Rank.ZeroPointText, Rank, zero) or "")
         g.zero:Show()
-        y = y + (num(g.zero:GetStringHeight()) or 12) + 4
     else
         g.zero:SetText("")
         g.zero:Hide()
     end
 
-    local quest = info and safe(Rank.GetWeeklyQuest, Rank, info)
     g.quest:ClearAllPoints()
     if quest then
         -- the title on its own line: it carries a colon of its own ("Field of Honor: Week 3")
         local title = str(quest.title) or ""
         local text, name
         if quest.measured and quest.done == true then
-            text, name = string.format(L["%s\ndone this week, +%d rank points"], title, quest.measured), "white"
+            text, name = string.format(L["%s\nDone this week, +%d Rank Points"], title, quest.measured), "white"
         elseif quest.measured then
-            text, name = string.format(L["%s\n+%d rank points (measured)"], title, quest.measured), "white"
+            text, name = string.format(L["%s\n+%d Rank Points (measured)"], title, quest.measured), "white"
         elseif quest.done == true then
-            text, name = string.format(L["%s\ndone this week"], title), "grey"
+            text, name = string.format(L["%s\nDone this week"], title), "grey"
         else
-            text, name = string.format(L["%s\nreward not measured yet"], title), "grey"
+            text, name = string.format(L["%s\nReward not measured yet"], title), "grey"
         end
-        g.quest:SetPoint("TOPLEFT", g.inset, "TOPLEFT", 12, -y)
+        g.quest:SetPoint("BOTTOMLEFT", g.inset, "BOTTOMLEFT", 12, 8)
         g.quest:SetText(text)
         color(g.quest, name)
         g.quest:Show()

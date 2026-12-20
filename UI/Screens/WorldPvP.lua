@@ -188,15 +188,52 @@ end
 -- The kill log
 --------------------------------------------------------------------------------
 
+-- Widths are for the audit's long cases: "Silvermoon Sentinel Aurelia" (27 characters, about 170 px at 12 point) in
+-- Player and "Hall of Legends" (15 characters) after the pin in Where.
 local COLUMNS = {
-    { key = "when", title = L["When"], x = 6, w = 96 },
-    { key = "result", title = L["Result"], x = 108, w = 44 },
-    { key = "player", title = L["Player"], x = 158, w = 140 },
-    { key = "class", title = L["Class"], x = 304, w = 50 },
-    { key = "where", title = L["Where"], x = 360, w = 136 },
-    { key = "honor", title = L["Honor"], x = 502, w = 34, right = true },
+    { key = "when", title = L["When"], w = 96 },
+    { key = "result", title = L["Result"], w = 38 },
+    { key = "player", title = L["Player"], w = 172 },
+    { key = "class", title = L["Class"], w = 48 },
+    { key = "where", title = L["Where"], w = 118 },
+    { key = "honor", title = L["Honor"], w = 34, right = true },
 }
+do
+    local x = 6
+    for _, c in ipairs(COLUMNS) do
+        c.x = x
+        x = x + c.w + 6
+    end
+end
 WorldScreen.COLUMNS = COLUMNS
+
+-- The place as a short text for a narrow column: the subzone, or the zone when there is no subzone. The full
+-- "Zone \194\183 Subzone" goes in the tooltip.
+local function cleanText(v)
+    v = str(v)
+    return v and v ~= "" and v or nil
+end
+function WorldScreen.ShortWhere(r)
+    if type(r) ~= "table" then return nil end
+    return cleanText(r.subzone) or cleanText(r.zone) or cleanText(r.where)
+end
+function WorldScreen.FullWhere(r)
+    if type(r) ~= "table" then return nil end
+    local WL = HonorLog.WorldLog
+    return (WL and WL.WhereLabel and WL:WhereLabel(r)) or cleanText(r.where)
+end
+
+-- A place link's own tooltip shows only for a cut, zone-only or plain place. This adds the full place to it,
+-- or makes one when the link made none; link.honorLogFullWhere is set per row.
+function WorldScreen.HookPlaceTip(link)
+    link:HookScript("OnEnter", function(self)
+        local full = self.honorLogFullWhere
+        if type(full) ~= "string" then return end
+        if not (self.honorLogCut or self.honorLogMode ~= "pin") then GameTooltip:SetOwner(self, "ANCHOR_RIGHT") end
+        GameTooltip:AddLine(full, 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+end
 
 local function showRowTip(row)
     local r = row.honorLogFight
@@ -212,7 +249,8 @@ local function showRowTip(row)
     if kill and r.kb == true then GameTooltip:AddLine(L["Killing blow"], 1, 1, 1, true) end
     local honor = num(r.honor)
     if kill and honor and honor > 0 then GameTooltip:AddLine(string.format(L["%s honor"], commas(honor)), 1, 0.82, 0, true) end
-    if str(r.where) then GameTooltip:AddLine(r.where, 0.66, 0.64, 0.59, true) end
+    local full = WorldScreen.FullWhere(r)
+    if full then GameTooltip:AddLine(full, 0.66, 0.64, 0.59, true) end
     GameTooltip:Show()
 end
 
@@ -224,6 +262,7 @@ local function createRow(row)
         if c.key == "where" then
             row.place = Kit:PlaceLink(row)
             row.place:SetPoint("LEFT", row, "LEFT", c.x, 0)
+            WorldScreen.HookPlaceTip(row.place)
             row.none = Kit:FixedText(row, "grey", c.w)
             row.none:SetPoint("LEFT", row, "LEFT", c.x, 0)
             row.none:SetText("-")
@@ -251,7 +290,12 @@ local function updateRow(row, entry)
     local where = str(r.where)
     row.place:SetShown(where ~= nil)
     row.none:SetShown(where == nil)
-    if where then row.place:SetPlace(placeFor(r, where, name or L["Unknown player"]), (HonorLog.WorldLog and HonorLog.WorldLog:WhereLabel(r)) or where, COLUMNS[5].w) end
+    if where then
+        local full = WorldScreen.FullWhere(r) or where
+        local short = WorldScreen.ShortWhere(r) or where
+        row.place:SetPlace(placeFor(r, where, name or L["Unknown player"]), short, COLUMNS[5].w)
+        row.place.honorLogFullWhere = full ~= short and full or false
+    end
     local honor = num(r.honor)
     setCell(cells.honor, kill and honor and honor > 0 and commas(honor) or "-", "gold")
 end
@@ -299,6 +343,16 @@ local function refreshLog(g, searchText)
     local text = searchText ~= "" and searchText or nil
     local matched = safe(WorldLog.GetList, WorldLog, { kind = kind, text = text, limit = WorldLog.KEPT })
     if type(matched) ~= "table" then matched = {} end
+    -- newest first by time, whatever order the store holds them in (the sort is stable on the store's order)
+    for i, r in ipairs(matched) do
+        if type(r) == "table" then r.honorLogOrder = i end
+    end
+    table.sort(matched, function(a, b)
+        local ta = type(a) == "table" and num(a.t) or 0
+        local tb = type(b) == "table" and num(b.t) or 0
+        if ta ~= tb then return ta > tb end
+        return (type(a) == "table" and a.honorLogOrder or 0) < (type(b) == "table" and b.honorLogOrder or 0)
+    end)
     local span = safe(WorldLog.GetSpan, WorldLog)
     local held = type(span) == "table" and num(span.count) or 0
 
@@ -361,15 +415,18 @@ local function buildHead(parent)
         row.hl = row:CreateTexture(nil, "HIGHLIGHT")
         row.hl:SetAllPoints(row)
         Kit:Paint(row.hl, Kit.SURFACES.hover)
-        row.name = Kit:FixedText(row, "value", 128)
+        -- the name has the first line to itself and the record (the audit's longest name is 27 characters, about
+        -- 170 px); the class sits at the end of the second line, beside the bar
+        row.name = Kit:FixedText(row, "value", 180)
         row.name:SetPoint("TOPLEFT", row, "TOPLEFT", 0, -2)
-        row.class = Kit:FixedText(row, "value", 56)
-        row.class:SetPoint("TOPLEFT", row, "TOPLEFT", 132, -2)
         row.record = Kit:FixedText(row, "value", 60)
         row.record:SetPoint("TOPRIGHT", row, "TOPRIGHT", 0, -2)
         row.record:SetJustifyH("RIGHT")
-        row.bar = Kit:SplitBar(row, INNER_W, 8)
+        row.bar = Kit:SplitBar(row, INNER_W - 80, 8)
         row.bar:SetPoint("TOPLEFT", row, "TOPLEFT", 0, -22)
+        row.class = Kit:FixedText(row, "value", 72)
+        row.class:SetPoint("TOPRIGHT", row, "TOPRIGHT", 0, -18)
+        row.class:SetJustifyH("RIGHT")
         row:SetScript("OnEnter", showOpponentTip)
         row:SetScript("OnLeave", function() GameTooltip:Hide() end)
         row:SetScript("OnClick", function(self)

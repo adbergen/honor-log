@@ -9,9 +9,9 @@
 -- as old as its last game. Each part is drawn under pcall, so one failing part leaves the rest drawn, and all the
 -- work happens in the screen's Refresh: nothing runs per frame.
 --
--- Forget: a card of a character other than the current one has a small "Forget" button, for a character that was
--- deleted. One click only arms it (its text changes and C_Timer disarms it again after a few seconds); the second
--- click within that time removes the record. There is no pop-up.
+-- Forget: a card of a character other than the current one has a small quiet "Forget" text (grey, gold on hover),
+-- for a character that was deleted. Clicking it asks in place, "Forget Name? Yes / No" (C_Timer takes the question
+-- back after a while); only Yes removes the record. There is no pop-up.
 --
 -- Widths: a 12 point text is about 6.3 px a character, a 10 point text about 5.2 px. Every text that can outgrow
 -- its box is a fixed-width text (the client cuts it with "...") with a hover frame over it that carries the full
@@ -37,7 +37,8 @@ local LIST_W = PANEL_W - Kit.SCROLL_BAR_SPACE -- 846
 local CARD_H, CARD_STEP = 80, 86 -- a card and the 6 px gap after it: five fit in the list
 local NOTE_H = 22
 local FOOT_Y = 474
-local FORGET_SECONDS = 4 -- how long a first click on Forget stays armed
+local FORGET_SECONDS = 8 -- how long the question stays up when nobody answers
+local CONFIRM_PROMPT_W = 130
 
 -- Columns of a card (x within the card, width). The portrait covers the top left corner of the first card, so
 -- nothing of it starts above y = 8.
@@ -122,42 +123,79 @@ local function createCard(row, ctx)
     row.stub = Kit:FixedText(face, "grey", 560)
     row.stub:SetPoint("TOPLEFT", face, "TOPLEFT", COL_WHO, -32)
 
-    -- forget
-    row.forget = Kit:Button(face, L["Forget"], "small")
-    row.forget.honorLogArmedKey, row.forget.honorLogToken = false, 0
-    row.forget:SetSize(74, 20)
-    row.forget:SetPoint("TOPLEFT", face, "TOPLEFT", 141, -50)
-    row.forget:SetFrameLevel((num(face:GetFrameLevel()) or 0) + 3)
-    row.forget:SetScript("OnClick", function(self)
-        local key = row.honorLogKey
-        if not key or row.honorLogCurrent then return end
-        if self.honorLogArmedKey == key then
-            self.honorLogArmedKey = false
-            self:SetText(L["Forget"])
-            local Characters = HonorLog.Characters
-            if Characters then pcall(Characters.Forget, Characters, key) end
-            ctx.refresh()
-            return
-        end
-        -- first click: arm, and disarm again by itself
-        ctx.armed = (ctx.armed or 0) + 1
-        local token = ctx.armed
-        self.honorLogArmedKey, self.honorLogToken = key, token
-        self:SetText(L["Click again"])
-        C_Timer.After(FORGET_SECONDS, function()
-            if self.honorLogToken == token and self.honorLogArmedKey then
-                self.honorLogArmedKey = false
-                self:SetText(L["Forget"])
+    -- forget: a quiet text control (grey, gold on hover); it asks inline, "Forget Name? Yes / No"
+    -- parent decides visibility: Yes and No sit on the question frame, so they hide with it
+    local function quietLink(parent, text, x, w, onClick, tipTitle, tipText)
+        local link = CreateFrame("Button", nil, parent)
+        link:SetSize(w, 16)
+        link:SetPoint("TOPLEFT", face, "TOPLEFT", x, -54)
+        link:SetFrameLevel((num(face:GetFrameLevel()) or 0) + 3)
+        link.honorLogText = Kit:FixedText(link, "grey", w)
+        link.honorLogText:SetPoint("LEFT", link, "LEFT", 0, 0)
+        link.honorLogText:SetText(text)
+        link:SetScript("OnEnter", function(self)
+            color(self.honorLogText, "gold")
+            if tipTitle then
+                GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+                GameTooltip:AddLine(tipTitle, 1, 0.82, 0)
+                GameTooltip:AddLine(tipText, 1, 1, 1, true)
+                GameTooltip:Show()
             end
         end)
-    end)
-    row.forget:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:AddLine(L["Forget"], 1, 0.82, 0)
-        GameTooltip:AddLine(L["Removes this character's saved line. It comes back when you log in with it again."], 1, 1, 1, true)
-        GameTooltip:Show()
-    end)
-    row.forget:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        link:SetScript("OnLeave", function(self)
+            color(self.honorLogText, "grey")
+            GameTooltip:Hide()
+        end)
+        link:SetScript("OnClick", onClick)
+        return link
+    end
+    local showConfirm
+    local function disarmNow()
+        row.forget.honorLogArmedKey = false
+        showConfirm(false)
+    end
+    local function ask()
+        local key = row.honorLogKey
+        if not key or row.honorLogCurrent then return end
+        -- first step: ask, and take the question back by itself after a while
+        ctx.armed = (ctx.armed or 0) + 1
+        local token = ctx.armed
+        row.forget.honorLogArmedKey, row.forget.honorLogToken = key, token
+        local question = string.format(L["Forget %s?"], str(row.honorLogName) or key)
+        row.confirm.prompt:SetText(question)
+        row.confirm.hit.honorLogLines = { question }
+        showConfirm(true)
+        C_Timer.After(FORGET_SECONDS, function()
+            if row.forget.honorLogToken == token and row.forget.honorLogArmedKey then disarmNow() end
+        end)
+    end
+    local function yes()
+        local key = row.honorLogKey
+        if not key or row.honorLogCurrent or row.forget.honorLogArmedKey ~= key then return end
+        disarmNow()
+        local Characters = HonorLog.Characters
+        if Characters then pcall(Characters.Forget, Characters, key) end
+        ctx.refresh()
+    end
+    row.forget = quietLink(face, L["Forget"], 141, 46, ask, L["Forget"],
+        L["Removes this character's saved line. It comes back when you log in with it again."])
+    row.forget.honorLogArmedKey, row.forget.honorLogToken = false, 0
+
+    row.confirm = CreateFrame("Frame", nil, face)
+    row.confirm:SetAllPoints(face)
+    row.confirm:SetFrameLevel((num(face:GetFrameLevel()) or 0) + 2)
+    row.confirm.prompt = Kit:FixedText(row.confirm, "grey", CONFIRM_PROMPT_W)
+    row.confirm.prompt:SetPoint("TOPLEFT", row.confirm, "TOPLEFT", COL_WHO, -56)
+    row.confirm.hit = hoverFrame(row.confirm, COL_WHO, 54, CONFIRM_PROMPT_W, 16)
+    row.confirm.yes = quietLink(row.confirm, L["Yes"], COL_WHO + CONFIRM_PROMPT_W + 4, 26, yes)
+    row.confirm.no = quietLink(row.confirm, L["No"], COL_WHO + CONFIRM_PROMPT_W + 34, 22, disarmNow)
+    row.confirm:Hide()
+    showConfirm = function(armed)
+        row.confirm:SetShown(armed)
+        row.last:SetShown(not armed and not row.honorLogStub)
+        row.forget:SetShown(not armed and not row.honorLogCurrent)
+    end
+    row.honorLogShowConfirm = showConfirm
 
     -- rank
     row.rankHead = Kit:Text(face, "labelSmall")
@@ -210,12 +248,16 @@ local function createCard(row, ctx)
     row.noGoalNote:SetText(L["Pick gear to aim for on this character."])
 end
 
--- Back to the first label of the Forget button when the row now shows another character.
+-- The question belongs to one character: a card that now shows another one goes back to the quiet control.
 local function disarm(row)
     if row.forget.honorLogArmedKey and row.forget.honorLogArmedKey ~= row.honorLogKey then
         row.forget.honorLogArmedKey = false
     end
-    row.forget:SetText(row.forget.honorLogArmedKey and L["Click again"] or L["Forget"])
+    local armed = row.forget.honorLogArmedKey ~= false and row.forget.honorLogArmedKey == row.honorLogKey
+    if armed then
+        row.confirm.prompt:SetText(string.format(L["Forget %s?"], str(row.honorLogName) or row.honorLogKey or ""))
+    end
+    row.honorLogShowConfirm(armed)
 end
 
 local function setShown(list, shown)
@@ -225,10 +267,10 @@ end
 local function updateCard(row, entry)
     local rec = entry.rec
     row.honorLogKey, row.honorLogCurrent = rec.key, rec.current == true
-    disarm(row)
-    row.forget:SetShown(not rec.current)
-
     local name = str(rec.name) or str(rec.key) or ""
+    row.honorLogName, row.honorLogStub = name, rec.stub == true
+    disarm(row)
+    row.forget:SetShown(not rec.current and not row.confirm:IsShown())
     local cname, r, g, b = Kit:ClassText(rec.class)
     row.name:SetText(name)
     row.name:SetTextColor(r, g, b)
@@ -261,7 +303,7 @@ local function updateCard(row, entry)
     row.level:SetShown(levelText ~= nil)
     if levelText then row.level:SetText(levelText) end
     local last = str(rec.lastText)
-    row.last:SetShown(last ~= nil)
+    row.last:SetShown(last ~= nil and not row.confirm:IsShown())
     if last then
         row.last:SetText(rec.current and last or string.format(L["Played %s"], last))
         color(row.last, "grey")

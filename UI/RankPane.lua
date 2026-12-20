@@ -20,6 +20,12 @@ HonorLog.RankPane = RankPane
 local WIDTH = 264
 RankPane.WIDTH = WIDTH
 local UNLOCK_ICONS = 5 -- item icons shown for the next rank's unlocks
+local WEEK_TOP = -364 -- where the week block starts, from the pane's top
+local WEEK_COLUMNS = {
+    { x = 14, w = 46, title = L["Games"] },
+    { x = 66, w = 72, title = L["Honor"] },
+    { x = 144, w = 104, title = L["Rank Points"] },
+}
 local WARNING = "Interface\\DialogFrame\\DialogAlertIcon"
 
 local function commas(n) return HonorLog.Rank.FormatNumber(n) end
@@ -88,7 +94,7 @@ local function build(root)
     p.gate = Kit:Inset(pane)
     p.gate:SetPoint("TOPLEFT", pane, "TOPLEFT", 12, -300)
     p.gate:SetPoint("TOPRIGHT", pane, "TOPRIGHT", -14, -300)
-    p.gate:SetHeight(80)
+    p.gate:SetHeight(66)
     p.gateIcon = p.gate:CreateTexture(nil, "ARTWORK")
     p.gateIcon:SetSize(22, 22)
     p.gateIcon:SetPoint("TOPLEFT", p.gate, "TOPLEFT", 8, -8)
@@ -112,6 +118,26 @@ local function build(root)
     for i = 1, UNLOCK_ICONS do
         p.unlockIcons[i] = Kit:ItemIcon(pane, 28)
         p.unlockIcons[i]:Hide()
+    end
+
+    -- This rank week: games, honor and Rank Points against the weekly cap, in three columns between the unlock
+    -- icons and the honor block. It sits at one fixed height, whether or not the gate note shows.
+    p.weekRule = pane:CreateTexture(nil, "ARTWORK")
+    p.weekRule:SetPoint("TOPLEFT", pane, "TOPLEFT", 14, WEEK_TOP)
+    p.weekRule:SetPoint("TOPRIGHT", pane, "TOPRIGHT", -16, WEEK_TOP)
+    p.weekRule:SetHeight(1)
+    Kit:Paint(p.weekRule, Kit.COLORS.line, 0.5)
+    p.weekHeader = Kit:Text(pane, "labelSmall")
+    p.weekHeader:SetPoint("TOPLEFT", pane, "TOPLEFT", 14, WEEK_TOP - 6)
+    p.weekHeader:SetText(L["This rank week"])
+    p.week = {}
+    for i, col in ipairs(WEEK_COLUMNS) do
+        local value = Kit:FixedText(pane, "value", col.w)
+        value:SetPoint("TOPLEFT", pane, "TOPLEFT", col.x, WEEK_TOP - 22)
+        local label = Kit:FixedText(pane, "grey", col.w)
+        label:SetPoint("TOPLEFT", pane, "TOPLEFT", col.x, WEEK_TOP - 38)
+        label:SetText(col.title)
+        p.week[i] = { value = value, label = label }
     end
 
     p.honorLabel = Kit:Text(pane, "label")
@@ -144,7 +170,7 @@ local function refresh(p)
         local nextRank = math.min(info.rank + 1, info.seasonMaxRank or 14)
         p.points:SetText(string.format(L["Rank Points: %s / %s"], white(commas(info.totalPoints or 0)), white(commas(Rank:TotalForRank(nextRank)))))
         if capTotal > 0 then
-            p.percent:SetText(string.format(L["%d%% of this week's cap, Rank %d"], math.floor(Kit.Clamp01(fraction) * 100), info.weekCapRank or 0))
+            p.percent:SetText(string.format(L["%d%% of the weekly cap, Rank %d"], math.floor(Kit.Clamp01(fraction) * 100), info.weekCapRank or 0))
         else
             p.percent:SetText("")
         end
@@ -167,7 +193,8 @@ local function refresh(p)
 
     -- The next rank that unlocks something, and what.
     local items, unlockRank = {}, nil
-    if info then
+    -- the gate note takes the unlock icons' place; the Rank plan screen lists every unlock
+    if info and not p.gate:IsShown() then
         for n = (num(info.rank) or 0) + 1, math.min(num(info.seasonMaxRank) or 14, 14) do
             local list = safe(HonorLog.GetRankUnlocks, HonorLog, n) or {}
             if #list > 0 then
@@ -178,7 +205,7 @@ local function refresh(p)
     end
     local shown = math.min(#items, UNLOCK_ICONS)
     if shown > 0 then
-        local top = p.gate:IsShown() and -392 or -312
+        local top = -312
         p.unlockLabel:ClearAllPoints()
         p.unlockLabel:SetPoint("TOP", p.pane, "TOP", 0, top)
         p.unlockLabel:SetText(string.format(L["Rank %d unlocks"], unlockRank))
@@ -201,6 +228,12 @@ local function refresh(p)
     end
     p.unlockRank, p.unlockShown = unlockRank or false, shown
 
+    local week = safe(HonorLog.GetRankWeek, HonorLog) or {}
+    p.week[1].value:SetText(commas(num(week.games) or 0))
+    p.week[2].value:SetText(commas(num(week.honor) or 0))
+    local points, allowed = num(week.points) or 0, num(week.allowed)
+    p.week[3].value:SetText(allowed and allowed > 0 and string.format(L["%s / %s"], commas(points), commas(allowed)) or commas(points))
+
     local honor = safe(HonorLog.GetHonorSummary, HonorLog)
     local current, cap = num(honor and honor.current) or 0, num(honor and honor.cap) or 0
     if cap > 0 then
@@ -221,7 +254,7 @@ local function refresh(p)
 end
 
 -- The pane, anchored to the left edge of its parent. pane:Refresh() redraws it; pane.honorLogParts holds
--- its texts and widgets (season, rank, ring, points, percent, gate, unlock icons, honor bar, cap).
+-- its texts and widgets (season, rank, ring, points, percent, gate, unlock icons, week, honor bar, cap).
 function RankPane:Create(parent)
     local parts = build(parent)
     local pane = parts.pane
