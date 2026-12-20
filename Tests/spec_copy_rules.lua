@@ -10,7 +10,7 @@ local function readFile(path)
     return text
 end
 
-local FILES = { "Core.lua", "Data.lua", "Modules/Rank.lua", "UI/Options.lua", "UI/Moments.lua", "UI/Help.lua", "Modules/Demo.lua" }
+local FILES = { "Core.lua", "Data.lua", "Modules/Rank.lua", "UI/Options.lua", "UI/Moments.lua", "UI/Tracker.lua", "UI/Help.lua", "Modules/Demo.lua" }
 
 -- A call of one of these with a bare string literal as its first argument is a string that skipped the table.
 -- A line marked "-- debug" is a developer aid and may print plain text. An empty literal is not a sentence.

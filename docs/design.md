@@ -114,7 +114,7 @@ Load order is the `.toc`, mirrored in `Tests/run.lua` `FILES`. 3.0 adds:
 | `UI/Nearby.lua` | `UI/BattlegroundBox.lua` | §6.7 |
 | `UI/Screens/Guild.lua` | `UI/Screens/Characters.lua` | §5.9 |
 
-3.0 removes `UI/GoalsPanel.lua` (the 1.x goals panel, replaced by Gear goals) and `UI/MainFrame.lua` (replaced by `UI/Tracker.lua`). It removes `UI/Theme.lua` once nothing reads it; `Options.lua` moves to the Kit tokens.
+3.0 removes `UI/GoalsPanel.lua` (the 1.x goals panel, replaced by Gear goals) and `UI/MainFrame.lua` (replaced by `UI/Tracker.lua`). `UI/Theme.lua` stays for now as the battleground and rank registry other files read (`BG_ORDER`, `BG_ICONS`, `BG_COLOR_HEX`, the rank icon names and tag colours); its 1.x colour table and layout constants are gone, and the one colour still used (the map pin's gold) is `Kit.COLORS.honor`. It goes once those move. `Options.lua` moves to the Kit tokens.
 
 ## 5. Screens
 
@@ -179,13 +179,16 @@ The window (`UI/Window.lua`) is 900 x 540, with the content area 888 x 510 and s
 - It is written in the copy rules' style and has no marketing.
 
 ### 5.11 Small tracker (`UI/Tracker.lua`)
-- Rebuilt on the Kit tokens, from the same data as today:
-  - honor today, this week and this session;
-  - honor per hour in battlegrounds;
-  - the Rank Points bar against the weekly cap.
-- It is compact by default, and expanding it adds one row per battleground.
-- Its close button, the menu entry and the options work as in 2.0.2.
-- Its settings keep their keys (`frameVisible`, `framePoint`, `frameScale`, `frameLocked`).
+- A Kit card (`Kit:Card`, medium layer, gold border, title strip with the close button), 290 px wide, built the first time it is shown. From the same data as 2.0.2:
+  - honor today, this week and this session (`GetHonorSummary`): one "Honor" label over three equal columns, each with its number and its label (Today, This week, Session) centred;
+  - honor an hour in battlegrounds ("about 1,240", or "Not yet" with a tooltip);
+  - a status line: the running game's name, time and honor, or, compact only and only when the session has a kill or a death, the world PvP session;
+  - the Rank Points bar against the weekly cap (`Rank:GetInfo`): the rank badge and title, the points in the rank, the cap as words ("Weekly cap: rank 6", "Capped at rank 6", or the level gate) and a marker where the cap falls inside the rank. Clicking it opens Rank plan; its tooltip is the rank tooltip.
+- It is compact by default. The + button adds one row per battleground (games, won - lost, honor, for the viewed scope and the battlegrounds the options leave on) under a grey line naming the scope, World PvP as a row of the same table (kills - deaths, honor when there is any), the session's won - lost and the marks earned this session (each icon and count in its own slot, wrapping to a second line). A row's tooltip is the old one (recent games, world PvP detail).
+- No `OnUpdate`: a `C_Timer` ticker runs once a second only while the tracker is shown inside a battleground.
+- Its close button hides it and prints the way back once; the minimap button's right-click menu (kept in this file) offers "Show small tracker" / "Hide small tracker"; the options box and `/honorlog mini` do the same.
+- Settings keep their keys and meaning: `frameVisible`, `frameExpanded` (the + button), `framePoint`, `frameScale`, `frameLocked`, `frameSize` (width only, 290 to 450), `frameResizable`, `showRankBar`, `visibleCards` and `viewMode`.
+- The 1.x frame's Goals and Rank tabs are gone with their panels: goals are Gear goals (`/honorlog goals` opens it) and the rank table is Rank plan.
 
 ### 5.12 Cards (`UI/Moments.lua`)
 - As today: the game report, rank up, the honor cap and the weekly recap.

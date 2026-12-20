@@ -17,7 +17,7 @@ ignore = {
     "211", -- unused local/function (unused ADDON_NAME, event-handler returns, dead helpers)
     "311", -- value assigned then overwritten (defensive initialisers)
     "421", "422", -- shadowing a local in a nested scope
-    "542", -- empty if branch (placeholder branches in Modules/AB.lua and MainFrame.lua)
+    "542", -- empty if branch (placeholder branches in Modules/AB.lua)
 }
 
 -- Globals the addon intentionally writes.

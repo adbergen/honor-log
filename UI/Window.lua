@@ -1,7 +1,7 @@
 -- HonorLog Window
 -- The full window: a frame that looks like an extension of Blizzard's PvP tab, with one tab per registered
 -- screen. Screens register themselves (UI/Screens/*.lua) with a create function; a screen's frame is
--- built the first time its tab is shown. The small frame in UI/MainFrame.lua stays the in-battleground tracker.
+-- built the first time its tab is shown. The small tracker in UI/Tracker.lua stays the in-battleground view.
 --
 -- Nothing exists before first use: no frame, no ticker, no OnUpdate. While the window is hidden a data
 -- change only marks it dirty; the next show refreshes. Loaded after Kit, before the screens.
@@ -148,7 +148,7 @@ function Window:Create()
     report(err)
     if not self.failed then
         self.failed = true
-        HonorLog:Say(L["The HonorLog window could not be built on this client. /honorlog mini still opens the small frame."])
+        HonorLog:Say(L["The HonorLog window could not be built on this client. /honorlog mini still opens the small tracker."])
     end
     return nil
 end

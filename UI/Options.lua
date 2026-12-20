@@ -167,7 +167,7 @@ function HonorLog:InitializeOptions()
         { text = L["Account-wide"], value = "account" },
     }, function(value)
         self.db.settings.viewMode = value
-        self:UpdateMainFrame()
+        if self.Tracker then self.Tracker:Update() end
     end)
     viewModeDropdown:SetPoint("TOPLEFT", scrollChild, "TOPLEFT", LEFT_COL - 13, leftY - 10)
     viewModeDropdown.setting = "viewMode"
@@ -200,17 +200,15 @@ function HonorLog:InitializeOptions()
     scaleSlider:SetScript("OnValueChanged", function(self, value)
         self.labelText:SetText(string.format(L["Frame scale: %.1f"], value))
         HonorLog.db.settings.frameScale = value
-        if HonorLog.mainFrame then
-            HonorLog.mainFrame:SetScale(value)
-        end
+        HonorLog.Tracker:SetScale(value)
     end)
     scaleSlider.labelText:SetText(string.format(L["Frame scale: %.1f"], self.db.settings.frameScale or 1.0))
     leftY = leftY - 50
 
     -- Show the small tracker; the panel is built once, so it rereads the setting each time it opens.
     local trackerCheck = CreateCheckbox(scrollChild, "HonorLogTrackerCheck", L["Show small tracker"],
-        L["The small frame with today's honor, for inside a battleground. /honorlog mini also shows or hides it."], function(checked)
-        HonorLog:SetMainFrameShown(checked)
+        L["The small tracker with today's honor, for inside a battleground. /honorlog mini also shows or hides it."], function(checked)
+        HonorLog.Tracker:SetShown(checked)
     end)
     trackerCheck:SetPoint("TOPLEFT", scrollChild, "TOPLEFT", LEFT_COL, leftY)
     trackerCheck:SetChecked(self.db.settings.frameVisible ~= false)
@@ -222,7 +220,7 @@ function HonorLog:InitializeOptions()
 
     -- Lock Frame checkbox
     local lockCheck = CreateCheckbox(scrollChild, "HonorLogLockCheck", L["Lock frame position"], L["Stop the frame from being moved"], function(checked)
-        HonorLog.db.settings.frameLocked = checked
+        HonorLog.Tracker:SetLocked(checked)
     end)
     lockCheck:SetPoint("TOPLEFT", scrollChild, "TOPLEFT", LEFT_COL, leftY)
     lockCheck:SetChecked(self.db.settings.frameLocked)
@@ -251,7 +249,7 @@ function HonorLog:InitializeOptions()
     for i, card in ipairs(cardData) do
         local check = CreateCheckbox(scrollChild, "HonorLog" .. card.key .. "Check", card.label, nil, function(checked)
             HonorLog.db.settings.visibleCards[card.key] = checked
-            if HonorLog.UpdateMainFrame then HonorLog:UpdateMainFrame() end
+            if HonorLog.Tracker then HonorLog.Tracker:Update() end
         end)
         check:SetPoint("TOPLEFT", scrollChild, "TOPLEFT", LEFT_COL, cardStartY - ((i - 1) * 24))
         check:SetChecked(self.db.settings.visibleCards[card.key] ~= false)
@@ -345,7 +343,6 @@ function HonorLog:InitializeOptions()
     -- Spend-before-cap advice in the goals header
     local capAdviceCheck = CreateCheckbox(scrollChild, "HonorLogGoalCapAdviceCheck", L["Goal cap advice"], L["Name the goal to buy when honor is about to cap"], function(checked)
         HonorLog.db.settings.goalCapAdvice = checked
-        if HonorLog.UpdateGoalsPanel then HonorLog:UpdateGoalsPanel() end
     end)
     capAdviceCheck:SetPoint("TOPLEFT", scrollChild, "TOPLEFT", RIGHT_COL, rightY)
     capAdviceCheck:SetChecked(self.db.settings.goalCapAdvice ~= false)
@@ -419,13 +416,7 @@ function HonorLog:InitializeOptions()
     resetTodayBtn:SetPoint("TOPLEFT", scrollChild, "TOPLEFT", RIGHT_COL, rightY)
 
     local resetPosBtn = CreateButton(scrollChild, "HonorLogResetPosBtn", L["Reset frame"], 100, function()
-        HonorLog.db.settings.framePoint = { "CENTER", nil, "CENTER", 0, 0 }
-        HonorLog.db.settings.frameScale = 1.0
-        if HonorLog.mainFrame then
-            HonorLog.mainFrame:ClearAllPoints()
-            HonorLog.mainFrame:SetPoint("CENTER", 0, 0)
-            HonorLog.mainFrame:SetScale(1.0)
-        end
+        HonorLog.Tracker:ResetPosition()
         scaleSlider:SetValue(1.0)
         HonorLog:Say(L["Frame position reset."])
     end)
