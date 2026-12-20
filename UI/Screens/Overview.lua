@@ -21,7 +21,7 @@ local COLUMN_WIDTH = 604
 local TILE_HEIGHT, TILE_WIDTH = 68, 145
 local MIDDLE_HEIGHT = 206
 local GOAL_WIDTH = 224
-local ADVICE_ROWS, GAME_ROWS, GAME_ROW_HEIGHT = 4, 6, 25
+local ADVICE_ROWS, GAME_ROWS, GAME_ROW_HEIGHT = 4, 6, 22
 local GOAL_ROW_HEIGHT, GOAL_ROWS = 15, 6
 local GAME_PAD = 6 -- the games table's left padding, shared by its column titles and its cells
 local ADVICE_LIST_HEIGHT, ADVICE_LINES, ADVICE_GAP = 164, 3, 8
@@ -56,7 +56,7 @@ end
 
 local function buildTiles(col)
     local tiles = {}
-    local labels = { L["Today"], L["Honor today"], L["Rank points today"], L["Marks today"] }
+    local labels = { L["Wins - losses"], L["Honor today"], L["Rank Points today"], L["Marks today"] }
     for i = 1, 4 do
         local tile = Kit:Tile(col)
         tile:SetSize(TILE_WIDTH, TILE_HEIGHT)
@@ -92,7 +92,7 @@ local function refreshTiles(tiles)
 
     -- Today
     if m then
-        tiles[1].value:SetText(string.format(L["%d – %d"], m.wins, m.losses))
+        tiles[1].value:SetText(string.format(L["%d - %d"], m.wins, m.losses))
         if m.played > 0 then
             local duration = num(m.duration) or 0
             setNote(tiles[1], duration >= 60 and string.format(L["%d games in %s"], m.played, span(duration)) or string.format(L["%d games"], m.played))
@@ -307,6 +307,18 @@ local function buildGoal(col)
         color(row.value, entry.tone)
     end)
 
+    -- with no goal yet: the top recommended item and a button that adds it
+    g.reason = Kit:Text(inset, "grey")
+    g.reason:SetPoint("TOPLEFT", inset, "TOPLEFT", 14, -80)
+    g.reason:SetWidth(GOAL_WIDTH - 28)
+    g.reason:SetWordWrap(true)
+    g.reason:SetMaxLines(4)
+    g.reason:SetJustifyV("TOP")
+    g.suggest = Kit:Button(inset, L["Add"], "red")
+    g.suggest:SetPoint("BOTTOM", inset, "BOTTOM", 0, 10)
+    g.suggest:SetScript("OnClick", function()
+        if g.suggestID then HonorLog:AddGoal(g.suggestID) end
+    end)
     g.none = Kit:Text(inset, "grey")
     g.none:SetPoint("TOPLEFT", inset, "TOPLEFT", 14, -40)
     g.none:SetText(L["No goals yet"])
@@ -334,7 +346,14 @@ local function goalRow(row)
         entry.label = string.format(L["%s marks"], HonorLog:GetBGDisplayName(row.bg))
         entry.value, entry.bg = string.format("%d / %d", have or 0, need or 0), row.bg
     elseif kind == "rank" then
-        entry.label, entry.value = L["Rank"], string.format("%s / %s", have and tostring(have) or "?", tostring(need or "?"))
+        if have and need then
+            entry.value = string.format("%d / %d", have, need)
+        elseif need then
+            entry.value = string.format(L["Needs rank %d"], need)
+        else
+            return nil
+        end
+        entry.label = L["Rank"]
         if not met then entry.tone = "red" end
     elseif kind == "level" then
         entry.label, entry.value = L["Level"], string.format("%d / %d", have or 0, need or 0)
@@ -345,22 +364,45 @@ local function goalRow(row)
     elseif kind == "rep" then
         entry.label = str(row.factionName) or L["Reputation"]
         local names = HonorLog.STANDING_NAMES or {}
-        entry.value = string.format(L["%s / %s"], names[have] or "?", str(row.standingName) or names[need] or "?")
+        local needName = str(row.standingName) or names[need]
+        if not needName then return nil end
+        -- Standing is read from the client only once the faction is known to the character.
+        entry.value = names[have] and string.format(L["%s / %s"], names[have], needName)
+            or string.format(L["Needs %s"], needName)
     else
         return nil
     end
     return entry
 end
 
+-- The recommendation engine's top item, or nil.
+local function topRecommendation()
+    local rec = HonorLog.Recommend
+    local ok, list = pcall(function() return rec and (rec:GetCached(1)) end)
+    local top = ok and type(list) == "table" and list[1] or nil
+    if top and top.itemID and not HonorLog:IsGoal(top.itemID) then return top end
+end
+
 local function refreshGoal(g)
     local gp = (safe(HonorLog.GetAllGoalsProgress, HonorLog) or {})[1]
     g.itemID = gp and gp.itemID or nil
-    g.icon:SetShown(gp ~= nil)
-    g.name:SetShown(gp ~= nil)
+    local top = not gp and topRecommendation() or nil
+    g.suggestID = top and top.itemID or nil
+    g.icon:SetShown(gp ~= nil or top ~= nil)
+    g.name:SetShown(gp ~= nil or top ~= nil)
     g.percent:SetShown(gp ~= nil)
-    g.none:SetShown(gp == nil)
+    g.none:SetShown(gp == nil and top == nil)
+    g.reason:SetShown(top ~= nil)
+    g.suggest:SetShown(top ~= nil)
     g.view:SetShown(gp ~= nil)
-    g.add:SetShown(gp == nil)
+    g.add:SetShown(gp == nil and top == nil)
+    if top then
+        g.icon:SetItem(top.itemID)
+        g.name:SetText(Kit:QualityHex(g.icon.honorLogQuality) .. (str(top.name) or "") .. "|r")
+        g.reason:SetText(str(top.reason) or "")
+        g.rows:SetData({})
+        return
+    end
     if not gp then
         g.rows:SetData({})
         return
@@ -382,13 +424,14 @@ end
 -- Recent games
 --------------------------------------------------------------------------------
 
+-- Spread over the table's width; the Rank Points column is last, being the one with the longest words.
 local COLUMNS = {
-    { key = "bg", x = 8, w = 128, title = L["Battleground"] },
-    { key = "result", x = 142, w = 80, title = L["Result"] },
-    { key = "length", x = 228, w = 50, title = L["Length"] },
-    { key = "honor", x = 284, w = 70, title = L["Honor"] },
-    { key = "rank", x = 360, w = 160, title = L["Rank points"] },
-    { key = "marks", x = 526, w = 56, title = L["Marks"] },
+    { key = "bg", x = 8, w = 118, title = L["Battleground"] },
+    { key = "result", x = 132, w = 90, title = L["Result"] },
+    { key = "length", x = 228, w = 46, title = L["Length"] },
+    { key = "honor", x = 280, w = 78, title = L["Honor"] },
+    { key = "marks", x = 364, w = 54, title = L["Marks"] },
+    { key = "rank", x = 424, w = 160, title = L["Rank Points"] },
 }
 
 local RESULT_WORD = { win = L["Win"], loss = L["Loss"], draw = L["Draw"], left = L["Left early"] }
@@ -436,7 +479,12 @@ local function buildGames(col)
     local gm = { inset = inset, all = all, recap = recap }
     gm.empty = Kit:Text(inset, "grey")
     gm.empty:SetPoint("TOPLEFT", inset, "TOPLEFT", 14, -56)
-    gm.empty:SetText(L["No games recorded yet. Play a battleground and it will show here."])
+    gm.empty:SetText(L["Play a battleground and HonorLog records it here."])
+    -- the key for the star after an honor value, shown only while a row has one
+    gm.key = Kit:Text(inset, "grey")
+    gm.key:SetPoint("BOTTOMLEFT", inset, "BOTTOMLEFT", 14, 6)
+    gm.key:SetText(L["* Honor was at the cap, so it stopped counting."])
+    gm.key:Hide()
     gm.rows = Kit:Rows(list, GAME_ROW_HEIGHT, function(row)
         row.cells = {}
         for _, c in ipairs(COLUMNS) do row.cells[c.key] = cell(row, c) end
@@ -446,7 +494,7 @@ local function buildGames(col)
         result.symbol:SetPoint("LEFT", result, "LEFT", 0, 0)
         result.text:ClearAllPoints()
         result.text:SetPoint("LEFT", result, "LEFT", 18, 0)
-        result.text:SetWidth(60)
+        result.text:SetWidth(70)
         row.cells.length.text:SetPoint("LEFT", row.cells.length, "LEFT", 0, 0)
         row.cells.marks.mark = Kit:MarkIcon(row.cells.marks, 14)
         row.cells.marks.mark:SetPoint("LEFT", row.cells.marks, "LEFT", 0, 0)
@@ -504,6 +552,11 @@ local function refreshGames(gm)
     local list = safe(HonorLog.GetHistory, HonorLog, "character", GAME_ROWS) or {}
     gm.rows:SetData(list)
     gm.empty:SetShown(#list == 0)
+    local capped = false
+    for _, entry in ipairs(list) do
+        if type(entry) == "table" and entry.honorCapped then capped = true end
+    end
+    gm.key:SetShown(capped)
 end
 
 --------------------------------------------------------------------------------
