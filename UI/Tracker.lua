@@ -33,7 +33,9 @@ local GAP = 6             -- between sections
 local ROW_H = 20          -- a battleground row
 local LINE_H = 18         -- a text line
 local TICK_SECONDS = 1
-local DOT = " \194\183 "
+local COLUMNS = { name = 68, games = 36, record = 84, honor = 68, gap = 4 } -- the rows table, left to right
+Tracker.COLUMNS = COLUMNS
+local MARK_ICON, MARK_GAP = 14, 8
 
 local function settings() return HonorLog.db and HonorLog.db.settings end
 local function commas(n) return HonorLog.Rank.FormatNumber(num(n) or 0) end
@@ -145,25 +147,30 @@ end
 local function buildHonor(self, body)
     local row = CreateFrame("Frame", nil, body)
     self.honorRow = row
+    -- One small "Honor" label over three equal columns, each with its number and its label centred.
+    row.header = Kit:Header(row, L["Honor"])
+    row.header:SetPoint("TOPLEFT", row, "TOPLEFT", 0, 0)
+    row.header:SetPoint("TOPRIGHT", row, "TOPRIGHT", 0, 0)
     local cells = {}
+    self.cellOrder = {}
     local defs = {
-        { key = "today", label = L["Honor today"], tip = L["Honor earned today. It starts again at midnight, server time."], width = 80, anchor = "LEFT", justify = "LEFT" },
-        { key = "week", label = L["Honor this week"], tip = L["Honor earned since the weekly reset."], width = 92, anchor = "CENTER", justify = "CENTER" },
-        { key = "session", label = L["Honor this session"], tip = L["Honor earned since you logged in, or since you reset today's stats."], width = 100, anchor = "RIGHT", justify = "RIGHT" },
+        { key = "today", title = L["Honor today"], label = L["Today"], tip = L["Honor earned today. It starts again at midnight, server time."] },
+        { key = "week", title = L["Honor this week"], label = L["This week"], tip = L["Honor earned since the weekly reset."] },
+        { key = "session", title = L["Honor this session"], label = L["Session"], tip = L["Honor earned since you logged in, or since you reset today's stats."] },
     }
-    for i, def in ipairs(defs) do
+    for _, def in ipairs(defs) do
         local cell = CreateFrame("Frame", nil, row)
-        cell:SetSize(def.width, 34)
-        cell:SetPoint(def.anchor, row, def.anchor, 0, 0)
+        cell:SetSize(80, 34)
         wire(self, cell)
-        cell:SetScript("OnEnter", function(owner) showTip(owner, def.label, { def.tip }) end)
+        cell:SetScript("OnEnter", function(owner) showTip(owner, def.title, { def.tip }) end)
         cell:SetScript("OnLeave", hideTip)
-        cell.value = text(cell, "value", nil, def.justify)
-        cell.value:SetPoint("TOP" .. (def.anchor == "CENTER" and "" or def.anchor), cell, "TOP" .. (def.anchor == "CENTER" and "" or def.anchor), 0, -1)
-        cell.label = text(cell, "grey", def.width, def.justify)
-        cell.label:SetPoint("BOTTOM" .. (def.anchor == "CENTER" and "" or def.anchor), cell, "BOTTOM" .. (def.anchor == "CENTER" and "" or def.anchor), 0, 1)
+        cell.value = text(cell, "value", nil, "CENTER")
+        cell.value:SetPoint("TOP", cell, "TOP", 0, -1)
+        cell.label = text(cell, "grey", 80, "CENTER")
+        cell.label:SetPoint("BOTTOM", cell, "BOTTOM", 0, 1)
         cell.label:SetText(def.label)
         cells[def.key] = cell
+        self.cellOrder[#self.cellOrder + 1] = cell
     end
     self.cells = cells
 
@@ -171,13 +178,17 @@ local function buildHonor(self, body)
     self.rateRow = rate
     wire(self, rate)
     rate:SetScript("OnEnter", function(owner)
-        showTip(owner, L["Honor an hour in battlegrounds"], { L["Honor earned in battlegrounds this session, over the time spent in them. It needs a minute of play before it shows."] })
+        if rate.unmeasured then
+            showTip(owner, L["Honor an hour in battlegrounds"], { L["Play a battleground to measure it."] })
+        else
+            showTip(owner, L["Honor an hour in battlegrounds"], { L["Honor earned in battlegrounds this session, over the time spent in them. It needs a minute of play before it shows."] })
+        end
     end)
     rate:SetScript("OnLeave", hideTip)
-    rate.label = text(rate, "grey", 190)
+    rate.label = text(rate, "grey", 164)
     rate.label:SetPoint("LEFT", rate, "LEFT", 0, 0)
     rate.label:SetText(L["Honor an hour in battlegrounds"])
-    rate.value = text(rate, "value", 80, "RIGHT")
+    rate.value = text(rate, "value", 100, "RIGHT")
     rate.value:SetPoint("RIGHT", rate, "RIGHT", 0, 0)
 
     local status = CreateFrame("Frame", nil, body)
@@ -204,10 +215,13 @@ local function buildRank(self, body)
     rank.bar = Kit:Bar(rank)
     rank.bar:SetPoint("TOPLEFT", rank, "TOPLEFT", 0, -22)
     rank.bar:SetPoint("TOPRIGHT", rank, "TOPRIGHT", 0, -22)
-    rank.bar:SetBarColor(Kit.SURFACES.accent[1], Kit.SURFACES.accent[2], Kit.SURFACES.accent[3])
+    -- a darker bronze than the accent, so the white numbers on it read on the fill and on the empty track alike
+    rank.bar:SetBarColor(Kit.SURFACES.accent[1] * 0.55, Kit.SURFACES.accent[2] * 0.55, Kit.SURFACES.accent[3] * 0.55)
     rank.barText = Kit:Text(rank.bar, "value")
     rank.barText:SetPoint("CENTER", rank.bar, "CENTER", 0, 0)
     rank.barText:SetJustifyH("CENTER")
+    rank.barText:SetShadowColor(0, 0, 0, 1)
+    rank.barText:SetShadowOffset(1, -1)
     -- Where the weekly cap falls inside the current rank.
     rank.marker = rank.bar:CreateTexture(nil, "OVERLAY")
     rank.marker:SetWidth(2)
@@ -240,22 +254,29 @@ local function buildRows(self, body)
     line:SetPoint("TOPRIGHT", rows, "TOPRIGHT", 0, 0)
     Kit:Paint(line, Kit.COLORS.line, 0.5)
 
-    local function columns(row)
-        row.name = text(row, "labelSmall", 90)
+    -- one small grey line says whose games the table counts
+    local scope = CreateFrame("Frame", nil, rows)
+    self.scopeRow = scope
+    scope.text = text(scope, "grey", 268)
+    scope.text:SetPoint("LEFT", scope, "LEFT", 0, 0)
+
+    local function columns(row, style)
+        style = style or "value"
+        row.name = text(row, style == "grey" and "grey" or "labelSmall", COLUMNS.name)
         row.name:SetPoint("LEFT", row, "LEFT", 0, 0)
-        row.games = text(row, "value", 56, "RIGHT")
-        row.games:SetPoint("RIGHT", row, "RIGHT", -176, 0)
-        row.record = text(row, "value", 84, "RIGHT")
-        row.record:SetPoint("RIGHT", row, "RIGHT", -88, 0)
-        row.honor = text(row, "value", 84, "RIGHT")
+        row.games = text(row, style, COLUMNS.games, "RIGHT")
+        row.games:SetPoint("RIGHT", row, "RIGHT", -(COLUMNS.honor + COLUMNS.record + 2 * COLUMNS.gap), 0)
+        row.record = text(row, style, COLUMNS.record, "RIGHT")
+        row.record:SetPoint("RIGHT", row, "RIGHT", -(COLUMNS.honor + COLUMNS.gap), 0)
+        row.honor = text(row, style, COLUMNS.honor, "RIGHT")
         row.honor:SetPoint("RIGHT", row, "RIGHT", 0, 0)
     end
 
     local header = CreateFrame("Frame", nil, rows)
     self.headerRow = header
     wire(self, header)
-    columns(header)
-    for _, key in ipairs({ "name", "games", "record", "honor" }) do Kit:PaintText(header[key], Kit.COLORS.grey) end
+    columns(header, "grey")
+    header.name:SetText(L["Battleground"])
     header.games:SetText(L["Games"])
     header.record:SetText(L["Won - lost"])
     header.honor:SetText(L["Honor"])
@@ -273,12 +294,13 @@ local function buildRows(self, body)
         self.bgRows[bgType] = row
     end
 
+    -- World PvP is a row of the table: kills - deaths, and the honor when there is any
     local world = CreateFrame("Frame", nil, rows)
     self.worldRow = world
     wire(self, world)
+    columns(world)
     Kit:Hover(world)
-    world.text = text(world, "value", 268)
-    world.text:SetPoint("LEFT", world, "LEFT", 0, 0)
+    world.name:SetText(L["World PvP"])
     world:SetScript("OnEnter", function(owner) showWorldTip(owner) end)
     world:SetScript("OnLeave", hideTip)
 
@@ -291,22 +313,19 @@ local function buildRows(self, body)
     local marks = CreateFrame("Frame", nil, rows)
     self.marksRow = marks
     wire(self, marks)
-    marks.label = text(marks, "grey", 120)
-    marks.label:SetPoint("LEFT", marks, "LEFT", 0, 0)
+    marks.label = text(marks, "grey", 268)
+    marks.label:SetPoint("TOPLEFT", marks, "TOPLEFT", 0, -1)
     marks.label:SetText(L["Marks this session"])
     marks.slots = {}
-    local x = 124
     for _, bgType in ipairs(HonorLog.BG_ORDER) do
         local slot = CreateFrame("Frame", nil, marks)
-        slot:SetSize(60, LINE_H)
-        slot:SetPoint("LEFT", marks, "LEFT", x, 0)
-        slot.icon = Kit:MarkIcon(slot, 14)
+        slot:SetSize(MARK_ICON, LINE_H)
+        slot.icon = Kit:MarkIcon(slot, MARK_ICON)
         slot.icon:SetPoint("LEFT", slot, "LEFT", 0, 0)
         slot.icon:SetBattleground(bgType)
-        slot.count = text(slot, "value", 40)
+        slot.count = text(slot, "value", 30)
         slot.count:SetPoint("LEFT", slot.icon, "RIGHT", 4, 0)
         marks.slots[bgType] = slot
-        x = x + 36
     end
 end
 
@@ -320,6 +339,7 @@ local function buildCard(self)
     card:SetMovable(true)
     card:SetResizable(true)
     card:SetTitle(L["HonorLog"])
+    card.honorLogTitleText:SetWidth(width - 80)
     self.frame = card
 
     -- The body follows the card's width, so a resize moves the right edge along.
@@ -535,26 +555,35 @@ local function updateHonor(self)
     local rate = self.rateRow
     if (h.perHour or 0) > 0 then
         rate.value:SetText(string.format(L["about %s"], commas(h.perHour)))
+        rate.unmeasured = false
     else
-        rate.value:SetText(L["Not measured yet"])
+        rate.value:SetText(L["Not yet"]) -- the tooltip says why
+        rate.unmeasured = true
     end
 end
 
+-- The line under the numbers: the running game, or (compact only, and only when something happened) the
+-- world PvP of this session. With the rows open the world line is a row of the table instead.
 local function updateStatus(self)
     local status = self.statusRow
+    status.shown = false
     local bg = HonorLog:GetCurrentBG()
+    local line
     if bg then
         local started = HonorLog:GetBGStartTime()
         local elapsed = started and math.max(0, math.floor(GetTime() - started)) or 0
-        local line = string.format(L["%s, %s"], HonorLog:GetBGDisplayName(bg), HonorLog:FormatDuration(elapsed))
+        line = string.format(L["%s, %s"], HonorLog:GetBGDisplayName(bg), HonorLog:FormatDuration(elapsed))
         local gained = HonorLog:GetBGHonorAccumulated() or 0
         if gained > 0 then line = line .. string.format(L[", +%s honor"], commas(gained)) end
-        status.text:SetText(line)
-        status.tip = line
-    else
+    elseif not settings().frameExpanded then
         local w = HonorLog:GetSessionWorldPvPStats() or {}
-        local line = string.format(L["World PvP this session: %d kills, %d deaths"], w.kills or 0, w.deaths or 0)
-        if (w.honor or 0) > 0 then line = line .. string.format(L[", +%s honor"], commas(w.honor)) end
+        if (w.kills or 0) > 0 or (w.deaths or 0) > 0 then
+            line = string.format(L["World PvP this session: %d kills, %d deaths"], w.kills or 0, w.deaths or 0)
+            if (w.honor or 0) > 0 then line = line .. string.format(L[", +%s honor"], commas(w.honor)) end
+        end
+    end
+    if line then
+        status.shown = true
         status.text:SetText(line)
         status.tip = line
     end
@@ -613,7 +642,8 @@ local function updateRows(self)
         y = y + h
     end
 
-    self.headerRow.name:SetText(scope == "account" and L["Account-wide"] or L["Character"])
+    self.scopeRow.text:SetText(scope == "account" and L["Account, all games"] or L["This character, all games"])
+    put(self.scopeRow, LINE_H)
     put(self.headerRow, LINE_H)
 
     for _, bgType in ipairs(HonorLog.BG_ORDER) do
@@ -640,9 +670,11 @@ local function updateRows(self)
         self.worldRow:Hide()
     else
         local w = HonorLog:GetWorldPvPStats(scope)
-        local honor = w.honor or 0
-        self.worldRow.text:SetText(string.format(L["World PvP: %d kills, %d deaths, %s honor"], w.kills or 0, w.deaths or 0, commas(honor)))
-        put(self.worldRow, LINE_H)
+        local row = self.worldRow
+        row.games:SetText("")
+        row.record:SetText(string.format("%s - %s", commas(w.kills or 0), commas(w.deaths or 0)))
+        row.honor:SetText((w.honor or 0) > 0 and commas(w.honor) or "") -- no "0 honor"
+        put(row, ROW_H)
     end
 
     local total = HonorLog:GetTotalSessionStats()
@@ -653,23 +685,56 @@ local function updateRows(self)
     end
     put(self.recordRow, LINE_H)
 
+    -- Each icon and its count get a slot sized from the count's text; the slots wrap to the next line when the
+    -- row is full.
     local any = false
     local sessionStats = HonorLog.db.char.session
+    local inner = self:InnerWidth()
+    local x, line = 0, 1
     for _, bgType in ipairs(HonorLog.BG_ORDER) do
         local slot = self.marksRow.slots[bgType]
         local count = sessionStats[bgType] and num(sessionStats[bgType].marks) or 0
         if count > 0 then
             any = true
-            slot.count:SetText(commas(count))
+            local label = commas(count)
+            local countW = math.ceil(Kit:Chars(label) * Kit.CHAR_W[12])
+            local w = MARK_ICON + 4 + countW
+            if x > 0 and x + w > inner then x, line = 0, line + 1 end
+            slot.count:SetText(label)
+            slot.count:SetWidth(countW)
+            slot:SetSize(w, LINE_H)
+            slot:ClearAllPoints()
+            slot:SetPoint("TOPLEFT", self.marksRow, "TOPLEFT", x, -(LINE_H * line))
+            slot.honorLogX, slot.honorLogWidth, slot.honorLogLine = x, w, line
             slot:Show()
+            x = x + w + MARK_GAP
         else
             slot:Hide()
         end
     end
     self.marksRow.label:SetText(any and L["Marks this session"] or L["No marks this session"])
-    put(self.marksRow, LINE_H)
+    put(self.marksRow, LINE_H * (any and (line + 1) or 1))
 
     self.rowsHeight = y + GAP
+end
+
+-- The width the sections have: the card less its edges and the inset on both sides.
+function Tracker:InnerWidth()
+    local w = self.frame and self.frame:GetWidth() or 0
+    if w <= 0 then w = WIDTH end
+    return w - 2 - 2 * PAD
+end
+
+-- Three equal columns of honor, each centred on its own.
+function Tracker:PlaceColumns()
+    local w = math.floor(self:InnerWidth() / 3)
+    for i, cell in ipairs(self.cellOrder) do
+        cell:SetSize(w, 34)
+        cell.label:SetWidth(w)
+        cell:ClearAllPoints()
+        cell:SetPoint("TOPLEFT", self.honorRow, "TOPLEFT", (i - 1) * w, -20)
+        cell.honorLogX, cell.honorLogWidth = (i - 1) * w, w
+    end
 end
 
 -- Stacks the sections and sizes the card around them.
@@ -684,9 +749,15 @@ function Tracker:Layout()
         frame:Show()
         y = y + h + GAP
     end
-    put(self.honorRow, 34)
+    self.frame.honorLogTitleText:SetWidth(math.max(40, (self.frame:GetWidth() or WIDTH) - 80))
+    put(self.honorRow, 54)
+    self:PlaceColumns()
     put(self.rateRow, LINE_H)
-    put(self.statusRow, LINE_H)
+    if self.statusRow.shown then
+        put(self.statusRow, LINE_H)
+    else
+        self.statusRow:Hide()
+    end
     if self.rankShown then
         put(self.rankRow, 38)
     else
@@ -700,7 +771,7 @@ function Tracker:Layout()
         y = y - GAP + self.rowsHeight
     end
     self.frame:SetBodyHeight(y)
-    -- the title strip's own text and the toggle's label follow the state
+    -- the toggle's label follows the state
     local expanded = settings().frameExpanded
     self.frame.honorLogToggle:SetText(expanded and "-" or "+")
 end
@@ -774,15 +845,15 @@ local function initMenu(_, level, menuList)
             st.viewMode = st.viewMode == "account" and "character" or "account"
             Tracker:Update()
         end))
-        add(menuItem(s.frameLocked and L["Unlock frame"] or L["Lock frame"], function()
+        add(menuItem(s.frameLocked and L["Unlock small tracker"] or L["Lock small tracker"], function()
             Tracker:SetLocked(not settings().frameLocked)
-            HonorLog:Say(settings().frameLocked and L["Frame locked."] or L["Frame unlocked."])
+            HonorLog:Say(settings().frameLocked and L["Small tracker locked."] or L["Small tracker unlocked."])
         end))
         add(menuItem(s.frameResizable and L["Turn resizing off"] or L["Turn resizing on"], function()
             Tracker:SetResizable(not settings().frameResizable)
-            HonorLog:Say(settings().frameResizable and L["Frame resizing is on."] or L["Frame resizing is off."])
+            HonorLog:Say(settings().frameResizable and L["Small tracker resizing is on."] or L["Small tracker resizing is off."])
         end))
-        add(menuItem(L["Reset frame size"], function() Tracker:ResetSize() end))
+        add(menuItem(L["Reset small tracker size"], function() Tracker:ResetSize() end))
         add(menuItem("", nil, { disabled = true }))
         add(menuItem(L["Print stats"], function() HonorLog:PrintStats() end))
         add(menuItem(L["Reset today"], function()

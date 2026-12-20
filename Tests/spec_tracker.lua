@@ -12,6 +12,7 @@ end
 return function(c)
     local check, HL, mock, ROOT, printed = c.check, c.HL, c.mock, c.ROOT, c.printed
     local T = HL.Tracker
+    local Kit = HL.Kit
     local S = HL.db.settings
     local commas = HL.Rank.FormatNumber
     local function text(fs) return tostring(fs:GetText() or "") end
@@ -50,12 +51,34 @@ return function(c)
     check(text(T.cells.week.value) == commas(h.week) and h.week == 56789, "tracker: honor this week is the model's: " .. text(T.cells.week.value))
     check(text(T.cells.session.value) == commas(h.session) and h.session == 910, "tracker: honor this session is the model's: " .. text(T.cells.session.value))
     check(h.perHour > 0 and text(T.rateRow.value) == "about " .. commas(h.perHour), "tracker: honor an hour in battlegrounds is the model's: " .. text(T.rateRow.value))
-    check(text(T.cells.today.label) == "Honor today" and text(T.cells.week.label) == "Honor this week" and text(T.cells.session.label) == "Honor this session",
-        "tracker: each number says what it is")
+    check(text(T.cells.today.label) == "Today" and text(T.cells.week.label) == "This week" and text(T.cells.session.label) == "Session"
+        and text(T.honorRow.header.Label) == "Honor", "tracker: one Honor label over three labelled numbers")
+    -- three equal columns that never touch, at the default width and at the minimum (290 is both)
+    local function columnsFit(width)
+        frame:SetWidth(width)
+        T:Layout()
+        local inner, last = T:InnerWidth(), -1
+        local w = T.cellOrder[1].honorLogWidth
+        for i, cell in ipairs(T.cellOrder) do
+            check(cell.honorLogWidth == w and cell.honorLogX == (i - 1) * w, "tracker: column " .. i .. " is equal and placed at " .. width)
+            check(cell.honorLogX > last, "tracker: columns do not overlap at " .. width)
+            last = cell.honorLogX + cell.honorLogWidth - 1
+            local labelNeeds = Kit:Chars(text(cell.label)) * Kit.CHAR_W[10]
+            local valueNeeds = Kit:Chars(text(cell.value) == "" and "1,234,567" or "1,234,567") * Kit.CHAR_W[12]
+            check(labelNeeds + 8 <= w and valueNeeds + 8 <= w, "tracker: the label and the longest number fit their column at " .. width)
+        end
+        check(last < inner, "tracker: the columns fit inside the card at " .. width)
+    end
+    columnsFit(290)
+    columnsFit(450)
+    frame:SetWidth(290)
+    -- the rate row: the longest value and the label fit their boxes at 290
+    check(Kit:Chars("about 12,345") * Kit.CHAR_W[12] <= 100 and Kit:Chars(text(T.rateRow.label)) * Kit.CHAR_W[10] <= 164 and 164 + 100 <= T:InnerWidth(),
+        "tracker: the rate's label and longest value fit at 290")
     HL.db.char.sessionTotalDuration = 0
     HL.db.char.session.AV.honor, HL.db.char.session.AV.played, HL.db.char.session.AV.wins = 0, 0, 0
     T:Update()
-    check(HL:GetHonorSummary().perHour == 0 and text(T.rateRow.value) == "Not measured yet", "tracker: no rate yet is said in words, not shown as 0")
+    check(HL:GetHonorSummary().perHour == 0 and text(T.rateRow.value) == "Not yet" and T.rateRow.unmeasured, "tracker: no rate yet is said in words, not shown as 0")
     check(not T.rowsSection:IsShown() and (T.rowsHeight or 0) == 0, "tracker: compact by default, no battleground rows")
     local compactHeight = frame:GetHeight()
 
@@ -99,7 +122,81 @@ return function(c)
     end
     check(not T.bgRows.DI:IsShown(), "tracker: a battleground switched off in the options has no row")
     check(text(T.headerRow.games) == "Games" and text(T.headerRow.record) == "Won - lost" and text(T.headerRow.honor) == "Honor", "tracker: the columns are named")
-    check(T.worldRow:IsShown() and text(T.worldRow.text):find("World PvP: ", 1, true), "tracker: the world PvP line shows")
+    do
+        local w = HL:GetWorldPvPStats("character")
+        check(T.worldRow:IsShown() and text(T.worldRow.name) == "World PvP" and text(T.worldRow.record) == commas(w.kills) .. " - " .. commas(w.deaths),
+            "tracker: world PvP is a row of the table: " .. text(T.worldRow.record))
+        check((w.honor or 0) == 0 and text(T.worldRow.honor) == "" or text(T.worldRow.honor) == commas(w.honor), "tracker: no 0 honor on the world row")
+        local realWorld = HL.GetWorldPvPStats
+        HL.GetWorldPvPStats = function() return { kills = 41, deaths = 19, honor = 0 } end
+        T:Update()
+        check(text(T.worldRow.record) == "41 - 19" and text(T.worldRow.honor) == "", "tracker: 41 - 19 and nothing for 0 honor")
+        HL.GetWorldPvPStats = realWorld
+        T:Update()
+    end
+    -- the world line appears once: the status line is for the game or, compact only, a session with a kill or a death
+    do
+        local session = HL.db.char.session.worldPvP
+        local kills, deaths = session.kills, session.deaths
+        session.kills, session.deaths = 3, 1
+        T:Update()
+        check(not T.statusRow.shown, "tracker: with the rows open the world line is not repeated above them")
+        S.frameExpanded = false
+        session.kills, session.deaths = 0, 0
+        T:Update()
+        check(not T.statusRow.shown, "tracker: compact, a session with no kill or death shows no world line")
+        session.kills, session.deaths = 41, 19
+        T:Update()
+        check(T.statusRow.shown and text(T.statusRow.text):find("41 kills, 19 deaths", 1, true), "tracker: compact, a kill or a death shows the world line: " .. text(T.statusRow.text))
+        session.kills, session.deaths = kills, deaths
+        S.frameExpanded = true
+        T:Update()
+    end
+    -- the table's header and its scope line
+    check(text(T.headerRow.name) == "Battleground" and text(T.scopeRow.text) == "This character, all games", "tracker: the first column is Battleground, the scope has its own line: " .. text(T.scopeRow.text))
+    do
+        local c = T.COLUMNS
+        local right = { games = 2 * c.gap + c.honor + c.record, record = c.gap + c.honor, honor = 0 }
+        local inner = T:InnerWidth()
+        local nameEnd = c.name
+        local gamesStart = inner - right.games - c.games
+        local recordStart, recordEnd = inner - right.record - c.record, inner - right.record
+        check(nameEnd < gamesStart and gamesStart + c.games < recordStart and recordEnd < inner - c.honor, "tracker: the four columns do not touch at 290")
+        check(Kit:Chars("Battleground") * Kit.CHAR_W[10] <= c.name and Kit:Chars("12,345,678") * Kit.CHAR_W[12] <= c.honor
+            and Kit:Chars("1,234 - 1,100") * Kit.CHAR_W[12] <= c.record, "tracker: the headers and the longest values fit their columns")
+    end
+    -- marks: each icon and count has its own slot, sized from the count, in a row that wraps
+    do
+        local session = HL.db.char.session
+        local saveMarks = {}
+        for bg, v in pairs({ AV = 1500, WSG = 12, AB = 120, DI = 9 }) do saveMarks[bg] = session[bg].marks; session[bg].marks = v end
+        local function slotsAt(width)
+            frame:SetWidth(width)
+            T:Update()
+            local inner, byLine = T:InnerWidth(), {}
+            for _, bg in ipairs(HL.BG_ORDER) do
+                local slot = T.marksRow.slots[bg]
+                check(slot:IsShown(), "tracker: a mark slot for " .. bg .. " at " .. width)
+                local need = Kit.CHAR_W[12] * Kit:Chars(text(slot.count)) + 14 + 4
+                check(slot.honorLogWidth >= need, "tracker: the " .. bg .. " slot is as wide as its icon and count at " .. width)
+                check(slot.honorLogX + slot.honorLogWidth <= inner, "tracker: the " .. bg .. " slot stays inside the card at " .. width)
+                local line = byLine[slot.honorLogLine] or {}
+                byLine[slot.honorLogLine] = line
+                for _, other in ipairs(line) do
+                    check(slot.honorLogX >= other.honorLogX + other.honorLogWidth + 1, "tracker: mark slots do not touch at " .. width)
+                end
+                line[#line + 1] = slot
+            end
+            return byLine
+        end
+        local lines = slotsAt(290)
+        check(lines[1] ~= nil, "tracker: the marks fit on one line or wrap at 290")
+        local wide = slotsAt(450)
+        check(#wide[1] == 4, "tracker: the four marks share a line when there is room")
+        for bg, v in pairs(saveMarks) do session[bg].marks = v end
+        frame:SetWidth(290)
+        T:Update()
+    end
     S.visibleCards.World = false
     T:Update()
     check(not T.worldRow:IsShown(), "tracker: the world PvP line follows its option")
@@ -107,12 +204,28 @@ return function(c)
     S.viewMode = "account"
     T:Update()
     local acct = HL:GetBGStats("AV", "account")
-    check(text(T.headerRow.name) == "Account-wide" and (acct.played == 0 or text(T.bgRows.AV.games) == commas(acct.played)), "tracker: the account view reads the account's totals")
+    check(text(T.scopeRow.text) == "Account, all games" and (acct.played == 0 or text(T.bgRows.AV.games) == commas(acct.played)), "tracker: the account view reads the account's totals")
     S.viewMode = "character"
     T:Update()
     check(T.bgRows.DI:IsShown(), "tracker: every battleground has its row")
     T.frame.honorLogToggle:GetScript("OnClick")(T.frame.honorLogToggle)
     check(S.frameExpanded == false and not T.rowsSection:IsShown() and frame:GetHeight() == compactHeight, "tracker: pressed again it is compact again")
+
+    -- the rows button: a tooltip, and it never touches the close button
+    do
+        local toggle, close = frame.honorLogToggle, frame.honorLogClose
+        check(toggle:GetScript("OnEnter") ~= nil, "tracker: the rows button has a tooltip")
+        local _, _, _, tx = toggle.__points[1][1], nil, nil, toggle.__points[1][4]
+        local toggleRight, toggleLeft = -tx, -tx + toggle:GetWidth()
+        local closeLeft = close:GetWidth()
+        check(toggleRight >= closeLeft, "tracker: the rows button sits clear of the close button: " .. toggleRight .. " vs " .. closeLeft)
+        check(frame.honorLogTitleText:GetWidth() + 10 <= frame:GetWidth() - toggleLeft, "tracker: the title stops before the rows button")
+        frame:SetWidth(450)
+        T:Update()
+        check(frame.honorLogTitleText:GetWidth() + 10 <= frame:GetWidth() - toggleLeft, "tracker: and at 450")
+        frame:SetWidth(290)
+        T:Update()
+    end
 
     -- ── no OnUpdate: a ticker, and only in a battleground while it is shown ──
     local realIn = HL.IsInBG
@@ -160,7 +273,7 @@ return function(c)
     T.ShowMenu = realShow
     check(opened, "tracker: the minimap button's right click opens the menu")
     local entries = menuTexts()
-    for _, wanted in ipairs({ "Open HonorLog", "Lock frame", "Turn resizing off", "Reset frame size", "Print stats", "Reset today", "Reset stats", "Export data", "Options", "Close" }) do
+    for _, wanted in ipairs({ "Open HonorLog", "Lock small tracker", "Turn resizing off", "Reset small tracker size", "Print stats", "Reset today", "Reset stats", "Export data", "Options", "Close" }) do
         check(entries:find(wanted, 1, true), "tracker: the menu keeps its entry " .. wanted)
     end
 

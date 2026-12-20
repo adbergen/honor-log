@@ -207,7 +207,7 @@ function HonorLog:InitializeOptions()
 
     -- Show the small tracker; the panel is built once, so it rereads the setting each time it opens.
     local trackerCheck = CreateCheckbox(scrollChild, "HonorLogTrackerCheck", L["Show small tracker"],
-        L["The small frame with today's honor, for inside a battleground. /honorlog mini also shows or hides it."], function(checked)
+        L["The small tracker with today's honor, for inside a battleground. /honorlog mini also shows or hides it."], function(checked)
         HonorLog.Tracker:SetShown(checked)
     end)
     trackerCheck:SetPoint("TOPLEFT", scrollChild, "TOPLEFT", LEFT_COL, leftY)

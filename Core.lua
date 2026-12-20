@@ -1521,7 +1521,7 @@ function HonorLog:HandleSlashCommand(msg)
             self.Tracker:ResetSize()
         elseif subCmd == "toggle" then
             self.Tracker:SetResizable(not self.db.settings.frameResizable)
-            HonorLog:Say(self.db.settings.frameResizable and L["Frame resizing is on."] or L["Frame resizing is off."])
+            HonorLog:Say(self.db.settings.frameResizable and L["Small tracker resizing is on."] or L["Small tracker resizing is off."])
         else
             sayf("Resize commands:")
             print(string.format(HELP_LINE, "/honorlog resize", L["Reset the frame to its default size"]))
