@@ -56,8 +56,9 @@ local function run()
         "Modules/DI.lua", "Modules/Rank.lua", "Modules/Quests.lua", "Modules/Characters.lua", "Modules/Weeks.lua", "Modules/WorldLog.lua", "Modules/Met.lua", "Modules/Recommend.lua", "Modules/VendorScanner.lua", "Modules/Probe.lua",
         "Model.lua",
         "UI/Theme.lua", "UI/MapPin.lua", "UI/Animation.lua", "UI/MainFrame.lua", "UI/GoalsPanel.lua", "UI/Options.lua",
-        "UI/Export.lua", "UI/Kit.lua", "UI/RankPane.lua", "UI/GearVendors.lua", "UI/Window.lua", "UI/Screens/Overview.lua", "UI/Screens/RankPlan.lua",
+        "UI/Export.lua", "UI/Kit.lua", "UI/RankPane.lua", "UI/GearVendors.lua", "UI/Window.lua", "UI/Help.lua", "UI/Screens/Overview.lua", "UI/Screens/RankPlan.lua",
         "UI/Screens/Gear.lua", "UI/Screens/Battlegrounds.lua", "UI/Screens/WorldPvP.lua", "UI/Screens/Quests.lua", "UI/Screens/Players.lua", "UI/Screens/Characters.lua", "UI/Moments.lua",
+        "Modules/Demo.lua",
     }
     local tocFiles = {}
     for line in io.lines(ROOT .. "/HonorLog.toc") do
@@ -11551,6 +11552,9 @@ check(secretBeta and secretBeta.weekText == nil and secretBeta.rankTitle == nil,
 
     -- The probe's widget, nearby-player and duel recording (its own spec file).
     dofile(ROOT .. "/Tests/spec_probe.lua")({ HonorLog = HL, mock = mock, check = check, printed = printed })
+
+    -- The How it works card and the demo (its own spec file).
+    dofile(ROOT .. "/Tests/spec_help_demo.lua")(check, HL, mock)
 
     -- The mock's registration rules are live: the restricted event raises.
     local ok = pcall(UIParent.RegisterEvent, UIParent, "COMBAT_LOG_EVENT_UNFILTERED")
