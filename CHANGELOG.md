@@ -1,6 +1,6 @@
 # Changelog
 
-## [2.0.2] - Unreleased
+## [2.0.2] - 2026-12-20
 
 ### Fixed
 - **Getting the small tracker back.** Closing the small tracker with its button now says in chat how to
