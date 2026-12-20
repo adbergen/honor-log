@@ -115,7 +115,8 @@ function Window:UpdateTitleBar()
     local info = HonorLog.Rank and HonorLog.Rank:GetInfo()
     local seconds = info and num(info.secondsToWeeklyReset)
     if seconds and seconds > 0 then
-        self.rightText:SetText(string.format(L["Rank week resets in %s"], Kit:Hex("white") .. HonorLog.Rank.FormatSpan(seconds) .. "|r"))
+        self.rightText:SetText(-- the space sits inside the coloured span so it survives wherever the escape splits the text
+        string.format(L["Rank week resets in%s"], Kit:Hex("white") .. " " .. HonorLog.Rank.FormatSpan(seconds) .. "|r"))
         self.rightText:Show()
     else
         self.rightText:SetText("")
@@ -177,7 +178,7 @@ function Window:Build()
     -- On the drag strip, which sits above the template's title bar art.
     local bar = frame.honorLogDrag or frame
     self.leftText = Kit:Text(bar, "grey")
-    self.leftText:SetPoint("TOPLEFT", frame, "TOPLEFT", 68, -7)
+    self.leftText:SetPoint("TOPLEFT", frame, "TOPLEFT", 74, -7)
     self.rightText = Kit:Text(bar, "grey")
     self.rightText:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -30, -7)
     self.rightText:SetJustifyH("RIGHT")

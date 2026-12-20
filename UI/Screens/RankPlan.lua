@@ -218,7 +218,7 @@ local function buildTable(bottom)
     t.rows = Kit:Rows(list, ROW_HEIGHT, function(row)
         row.wash = row:CreateTexture(nil, "BACKGROUND")
         row.wash:SetAllPoints(row)
-        row.wash:SetColorTexture(0.5, 0.08, 0.06, 0.5)
+        Kit:Paint(row.wash, Kit.SURFACES.selected)
         row.wash:Hide()
 
         -- a small round badge with the rank number
@@ -390,7 +390,7 @@ local function buildPlan(side)
     -- the chosen target is also underlined, so it is not colour alone
     p.underline = inset:CreateTexture(nil, "OVERLAY")
     p.underline:SetHeight(2)
-    p.underline:SetColorTexture(1, 0.82, 0, 1)
+    Kit:Paint(p.underline, Kit.COLORS.gold)
     p.underline:Hide()
 
     p.title = Kit:Text(inset, "value")

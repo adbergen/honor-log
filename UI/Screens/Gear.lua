@@ -117,7 +117,7 @@ local function goalRowCreate(row)
     row.click:SetAllPoints(row)
     local hl = row.click:CreateTexture(nil, "HIGHLIGHT")
     hl:SetAllPoints(row.click)
-    hl:SetColorTexture(1, 1, 1, 0.07)
+    Kit:Paint(hl, Kit.SURFACES.hover)
     row.icon = Kit:ItemIcon(row, 32)
     row.icon:SetPoint("LEFT", row, "LEFT", 8, 0)
     -- above the row's click area, which covers it: two frames at one level have no promised order

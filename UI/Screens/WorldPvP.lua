@@ -218,9 +218,7 @@ end
 
 local function createRow(row)
     row:EnableMouse(true)
-    row.stripe = row:CreateTexture(nil, "BACKGROUND")
-    row.stripe:SetAllPoints(row)
-    row.stripe:SetColorTexture(1, 1, 1, 0.04)
+    Kit:Stripe(row)
     row.cells = {}
     for _, c in ipairs(COLUMNS) do
         if c.key == "where" then
@@ -362,7 +360,7 @@ local function buildHead(parent)
         row:SetPoint("TOPLEFT", h.inset, "TOPLEFT", 14, -30 - (i - 1) * OPP_ROW_H)
         row.hl = row:CreateTexture(nil, "HIGHLIGHT")
         row.hl:SetAllPoints(row)
-        row.hl:SetColorTexture(1, 1, 1, 0.05)
+        Kit:Paint(row.hl, Kit.SURFACES.hover)
         row.name = Kit:FixedText(row, "value", 128)
         row.name:SetPoint("TOPLEFT", row, "TOPLEFT", 0, -2)
         row.class = Kit:FixedText(row, "value", 56)
@@ -405,7 +403,7 @@ local function refreshHead(h)
             row.honorLogClickable = clickable
             row.hl:SetShown(clickable)
             row.name:SetText(name)
-            row.name:SetTextColor(1, 1, 1)
+            Kit:PaintText(row.name, Kit.COLORS.white)
             setClass(row.class, e.class)
             row.record:SetText(string.format("%d - %d", kills, deaths))
             row.bar:SetCounts(kills, deaths)

@@ -132,7 +132,7 @@ local function buildCard(parent, bgType, index, count, onClick)
     c.button:SetFrameLevel(base + 2)
     local hl = c.button:CreateTexture(nil, "HIGHLIGHT")
     hl:SetAllPoints(c.button)
-    hl:SetColorTexture(1, 1, 1, 0.05)
+    Kit:Paint(hl, Kit.SURFACES.hover)
     c.face = CreateFrame("Frame", nil, c.root)
     c.face:SetAllPoints(c.root)
     c.face:SetFrameLevel(base + 4)
@@ -140,9 +140,9 @@ local function buildCard(parent, bgType, index, count, onClick)
 
     c.wash = face:CreateTexture(nil, "BACKGROUND")
     c.wash:SetAllPoints(face)
-    c.wash:SetColorTexture(1, 0.82, 0, 0.1)
+    Kit:Paint(c.wash, Kit.COLORS.gold, 0.1)
     c.wash:Hide()
-    c.edges = Kit:Edges(face, 1, 0.82, 0, 1)
+    c.edges = Kit:Edges(face, Kit.COLORS.gold[1], Kit.COLORS.gold[2], Kit.COLORS.gold[3], 1)
     for _, e in ipairs(c.edges) do e:Hide() end
 
     -- the first card's top left corner is under the window portrait: its icon and name start past it
@@ -449,9 +449,7 @@ end
 
 local function createRow(row)
     row:EnableMouse(true)
-    row.stripe = row:CreateTexture(nil, "BACKGROUND")
-    row.stripe:SetAllPoints(row)
-    row.stripe:SetColorTexture(1, 1, 1, 0.04)
+    Kit:Stripe(row)
     row.cells = {}
     for _, c in ipairs(COLUMNS) do
         local cell
