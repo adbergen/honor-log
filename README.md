@@ -42,6 +42,10 @@ addon menu.
   points; honor for each of the last seven days; win rate by time of day; and the table of every
   recorded game, with filters for battleground, result and character or account, and export. A new
   battleground is tracked from its first game.
+  - **Battleground reputation:** each card shows your standing with that battleground's faction and
+    the games to the next one ("5 games to Revered"). Hover it for the games to every standing up to
+    Exalted and the gear each opens for your class. The estimate uses the reputation your own last 20
+    games gave; until you have played one, it asks you to instead of guessing.
 - **Quests:** the PvP quests the game data names for your faction, grouped as ready to hand in, in
   your log (with objectives), not picked up and done. HonorLog remembers what each quest paid
   (honor, rank points, marks, money, experience) and where you handed it in. Titles and objectives
@@ -80,7 +84,7 @@ Each can be switched off in the options, waits for the end of a fight and goes a
 
 - **World PvP:** kills, killing blows, deaths, honor (from kills and from awards) and the
   opponents you meet most, without the combat log.
-- **The small tracker frame** (`/honorlog mini`): today's stats, honor today, this week and this
+- **The small tracker frame** (`/honorlog mini`, the minimap button's right-click menu, or the options): today's stats, honor today, this week and this
   session, and honor per hour over the time you spent in battlegrounds.
 - **Export:** every saved game, world PvP and opponents, as text or CSV (comma-separated, with
   quoting). `/honorlog export csv` opens the CSV; plain `/honorlog export` uses the Export Format

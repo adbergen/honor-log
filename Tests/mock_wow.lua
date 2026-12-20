@@ -1015,6 +1015,9 @@ M.tip = { lines = {} }
 rawset(GameTooltip, "SetOwner", function(_, owner, anchor) M.tip = { owner = owner, anchor = anchor, lines = {} } end)
 rawset(GameTooltip, "SetItemByID", function(_, id) M.tip.itemID = id end)
 rawset(GameTooltip, "AddLine", function(_, text, r, g, b) M.tip.lines[#M.tip.lines + 1] = { text = text, r = r, g = g, b = b } end)
+rawset(GameTooltip, "AddDoubleLine", function(_, left, right, r, g, b)
+    M.tip.lines[#M.tip.lines + 1] = { text = tostring(left) .. " | " .. tostring(right), r = r, g = g, b = b }
+end)
 rawset(GameTooltip, "Show", function() M.tip.shown = true end)
 rawset(GameTooltip, "Hide", function() M.tip.shown = false end)
 

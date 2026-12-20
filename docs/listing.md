@@ -67,6 +67,8 @@ numbers from your own character instead of guessing them.
   Islands with your record, your last ten results, win rate, honor a game and measured
   rank points. Honor for each of the last seven days, your win rate by time of day, and
   every recorded game in a table you can filter and export.
+- **Battleground reputation.** Your standing with each battleground's faction and how many
+  games the next one takes, up to Exalted, with the gear each standing opens for your class.
 - **Quests.** The PvP quests for your faction: ready to hand in, in your log, not picked
   up and done. HonorLog remembers what each quest paid you and where you handed it in.
 
@@ -106,7 +108,8 @@ Each card can be switched off, never appears during a fight and goes away by its
 - **World PvP without the combat log:** kills, killing blows, deaths, honor, and the
   opponents you meet most.
 - **A small tracker frame** for inside a battleground, next to the full window: honor
-  today, this week and this session, and honor per hour in battlegrounds.
+  today, this week and this session, and honor per hour in battlegrounds. Closed it?
+  `/honorlog mini` or the minimap button's right-click menu brings it back.
 - **Export** every saved game, your world PvP and opponents as text or comma-separated
   CSV.
 - **Data Broker and minimap button** for Titan Panel, ChocolateBar and Bazooka. The

@@ -1808,6 +1808,101 @@ local function run()
         HL:RecordGame("AB", true, 100, 10, 0, {})
         check(lastGame().rep == nil, "a game without rep has none")
 
+        -- 2b. The reputation view model: the games to every standing ahead ------
+        ;(function()
+            local saveHistory, saveLevel = char.history, mock.level
+            mock.faction, mock.level = "Horde", 60
+            local function games(...)
+                char.history = {}
+                for i, gained in ipairs({ ... }) do
+                    char.history[i] = { bgType = "AV", result = "win", win = true, timestamp = time() - i * 3600, rep = { faction = 729, gained = gained } }
+                end
+            end
+            -- two wins of 1,582 and 1,622 from the start of Neutral: 1,602 a game
+            games(1582, 1622)
+            mock.reputation[729] = 4
+            mock.repAmounts[729] = { current = 0, floor = 0, ceiling = 3000 }
+            local m = HL:GetBGReputation("AV")
+            check(m.faction == 729 and m.name == "Faction 729" and m.standing == 4 and m.standingName == "Neutral" and m.into == 0 and m.span == 3000 and m.fraction == 0 and not m.exalted,
+                "rep model: the standing, the amount and the client's name")
+            check(near(m.perGame, 1602, 1e-6) and m.sample == 2, "rep model: the measured average and the games behind it")
+            local want = { { 5, "Friendly", 3000, 2 }, { 6, "Honored", 9000, 6 }, { 7, "Revered", 21000, 14 }, { 8, "Exalted", 42000, 27 } }
+            check(#m.steps == 4, "rep model: four standings ahead of Neutral")
+            for i, w in ipairs(want) do
+                local st = m.steps[i]
+                check(st.standing == w[1] and st.name == w[2] and st.remaining == w[3] and st.games == w[4],
+                    "rep model: " .. w[2] .. " takes " .. w[3] .. " and " .. w[4] .. " games: " .. tostring(st.remaining) .. ", " .. tostring(st.games))
+            end
+            check(HL:ReputationNextText(m) == "2 games to Friendly", "rep text: " .. HL:ReputationNextText(m))
+            -- part way into a standing, counted from there; the goals' own sum agrees
+            mock.reputation[729] = 6
+            mock.repAmounts[729] = { current = 13200, floor = 9000, ceiling = 21000 }
+            m = HL:GetBGReputation("AV")
+            check(m.into == 4200 and m.span == 12000 and near(m.fraction, 0.35, 1e-9) and #m.steps == 2, "rep model: 4,200 of 12,000 into Honored, two standings ahead")
+            check(m.steps[1].remaining == 7800 and m.steps[1].games == 5 and m.steps[2].remaining == 28800 and m.steps[2].games == 18
+                and m.steps[2].remaining == HL:ReputationRemaining(6, 4200, 8), "rep model: 5 games to Revered, 18 to Exalted")
+            check(HL:ReputationNextText(m) == "5 games to Revered", "rep text: 5 games to Revered")
+            mock.repAmounts[729].current = 20999
+            check(HL:ReputationNextText(HL:GetBGReputation("AV")) == "1 game to Revered", "rep text: one game, not '1 games'")
+            -- nothing measured: the standing stays, no number is made up
+            mock.repAmounts[729].current = 13200
+            for _, none in ipairs({ {}, { 0 }, { -50 } }) do
+                games(unpack(none))
+                m = HL:GetBGReputation("AV")
+                check(m.perGame == nil and m.sample == nil and m.steps[1].remaining == 7800 and m.steps[1].games == nil and HL:ReputationNextText(m) == "Play one to measure",
+                    "rep model: no game that gave any, no estimate")
+            end
+            games(1582)
+            -- Exalted: nothing ahead
+            mock.reputation[729] = 8
+            mock.repAmounts[729] = { current = 42500, floor = 42000, ceiling = 42000 }
+            m = HL:GetBGReputation("AV")
+            check(m.exalted and m.fraction == 1 and #m.steps == 0 and HL:ReputationNextText(m) == "" and m.standingName == "Exalted", "rep model: Exalted has nothing ahead")
+            -- a faction not met yet starts at Neutral, the way its first game is measured
+            mock.reputation[729] = nil
+            m = HL:GetBGReputation("AV")
+            check(m.standing == 4 and m.into == 0 and m.span == 3000 and m.name == "Frostwolf Clan" and m.steps[1].games == 2, "rep model: a faction not met yet is the start of Neutral, under the addon's own name")
+            -- withheld numbers: the standing only, never an estimate from a guessed zero
+            mock.reputation[729] = 6
+            mock.repAmounts[729] = {}
+            m = HL:GetBGReputation("AV")
+            check(m.standingName == "Honored" and m.into == nil and m.fraction == 0 and m.steps[1].remaining == nil and m.steps[1].games == nil and HL:ReputationNextText(m) == "",
+                "rep model: without amounts there is no estimate")
+            mock.repSecret[729] = true
+            check(HL:GetBGReputation("AV") == nil and HL:ReputationNextText(nil) == "", "rep model: a secret standing is nothing")
+            mock.repSecret[729] = nil
+            check(HL:GetBGReputation("MAP1234") == nil and HL:GetBGReputation(nil) == nil, "rep model: a battleground without a faction has none")
+
+            -- what each standing opens, for the player's class and side
+            local unlocks = HL:GetReputationUnlocks(510)
+            local total = 0
+            for standing, names in pairs(unlocks) do
+                local seen = {}
+                for _, name in ipairs(names) do
+                    total = total + 1
+                    check(not seen[name], "rep unlocks: an item sold at several levels is named once: " .. name)
+                    seen[name] = true
+                    local okItem = false
+                    for id, data in pairs(GearDB) do
+                        if data.rep and data.rep.faction == 510 and data.rep.standing == standing and HL:GetGearName(id) == name then okItem = true break end
+                    end
+                    check(okItem, "rep unlocks: " .. name .. " is the Defilers' at standing " .. standing)
+                end
+            end
+            check(total > 0 and next(HL:GetReputationUnlocks(1234)) == nil, "rep unlocks: some for the Defilers, none for a faction without gear")
+            -- under their real names: the Outriders sell one medallion at five levels
+            local realName = HL.GetGearName
+            HL.GetGearName = function(_, id) return GearDB[id] and GearDB[id].name end
+            local medallions = 0
+            for _, name in ipairs(HL:GetReputationUnlocks(889)[6] or {}) do
+                if name == "Scout's Medallion" then medallions = medallions + 1 end
+            end
+            HL.GetGearName = realName
+            check(medallions == 1, "rep unlocks: Scout's Medallion is named once: " .. medallions)
+            mock.reputation[729], mock.repAmounts[729] = nil, nil
+            mock.faction, mock.level, char.history = "Alliance", saveLevel, saveHistory
+        end)()
+
         -- 3. Battleground reputation gear is visible -------------------------
         mock.level = 60
         check(HL:IsGearAvailable(TABARD) and HL:IsGearAvailable(AB_GIRDLE) and HL:IsGearAvailable(HORDE_WSG_NECK), "AB, AV and WSG reputation items are available by default")
@@ -3572,6 +3667,43 @@ local function run()
             HL:ShowContextMenu()
             mock.pickDropdown(_G.HonorLogContextMenu, "Open HonorLog")
         end)
+
+        -- The small tracker's way back: a player closed it with its button and found no way to reopen it.
+        do
+            local wasShown = mini:IsShown()
+            HL:SetMainFrameShown(true)
+            local before = #printed
+            mini.closeButton:GetScript("OnClick")(mini.closeButton)
+            check(not mini:IsShown() and HL.db.settings.frameVisible == false, "tracker: its close button hides it and the setting remembers")
+            local said = table.concat(printed, "\n", before + 1)
+            check(said:find("/honorlog mini", 1, true) and said:find("right-click menu", 1, true) and said:find("options", 1, true),
+                "tracker: closing it says in chat every way to bring it back")
+
+            HL:ShowContextMenu()
+            check(mock.pickDropdown(_G.HonorLogContextMenu, "Show Small Tracker") and mini:IsShown() and HL.db.settings.frameVisible == true,
+                "tracker: the minimap button's menu brings it back")
+            before = #printed
+            HL:ShowContextMenu()
+            mock.pickDropdown(_G.HonorLogContextMenu, "Hide Small Tracker")
+            check(not mini:IsShown() and HL.db.settings.frameVisible == false, "tracker: the same entry hides it")
+            check(#printed == before, "tracker: hiding it from the menu prints nothing")
+
+            local box = HL.optionsPanel.trackerCheck
+            local boxState
+            box.SetChecked = function(_, v) boxState = v end
+            HL.optionsPanel:GetScript("OnShow")(HL.optionsPanel)
+            check(boxState == false, "tracker: the options box shows the setting each time the panel opens")
+            box.GetChecked = function() return true end
+            box:GetScript("OnClick")(box)
+            check(mini:IsShown() and HL.db.settings.frameVisible == true, "tracker: ticking the options box shows it")
+            box.GetChecked = function() return false end
+            box:GetScript("OnClick")(box)
+            check(not mini:IsShown() and HL.db.settings.frameVisible == false, "tracker: clearing the options box hides it")
+
+            SlashCmdList.HONORLOG("mini")
+            check(mini:IsShown() and HL.db.settings.frameVisible == true, "tracker: /honorlog mini still brings it back")
+            HL:SetMainFrameShown(wasShown)
+        end
         check(_G.BINDING_HEADER_HONORLOG == "HonorLog" and _G.BINDING_NAME_HONORLOG_TOGGLE == "Open or close HonorLog", "binding names are set")
         local bindings = io.open(ROOT .. "/Bindings.xml"):read("*a")
         check(bindings:find('name="HONORLOG_TOGGLE"', 1, true) and bindings:find('header="HONORLOG"', 1, true)
@@ -6077,7 +6209,7 @@ local function run()
 
             -- cards
             local cards = P.cards
-            check(#cards == #HL.BG_ORDER and cards[1].bgType == "AV" and cards[4].bgType == "DI" and cards[1].root:GetWidth() == 211 and cards[1].root:GetHeight() == 132, "cards: one per battleground, side by side at equal widths")
+            check(#cards == #HL.BG_ORDER and cards[1].bgType == "AV" and cards[4].bgType == "DI" and cards[1].root:GetWidth() == 211 and cards[1].root:GetHeight() == 164, "cards: one per battleground, side by side at equal widths")
             local av = cards[1]
             check(av.name:GetText() == "Alterac Valley" and av.name.__wrapWidth == 125 - Kit.PORTRAIT_CLEAR and av.mark.honorLogBG == "AV" and av.mark:GetWidth() == 20, "cards: the head has the battleground's mark and its name in a fixed width")
             check(av.heldText:GetText() == "12" and av.heldText.__wrapWidth == 36, "cards: the marks held")
@@ -6114,6 +6246,70 @@ local function run()
             check(wsg.rank:GetText() == "Rank points: not measured, 18 a loss", "cards: only the loss side measured: " .. tostring(wsg.rank:GetText()))
             models.WSG.pointsPerWin, models.WSG.pointsPerLoss = 40, nil
             check(lastScope == "character" and modelCalls >= 4, "cards: the models are read for the saved scope")
+
+            -- the reputation strip
+            do
+                local saveRep, saveAmounts, saveFaction = mock.reputation[729], mock.repAmounts[729], mock.faction
+                mock.faction = "Horde"
+                mock.reputation[729], mock.repAmounts[729] = 6, { current = 13200, floor = 9000, ceiling = 21000 }
+                db.char.history = { { bgType = "AV", result = "win", timestamp = time(), rep = { faction = 729, gained = 1582 } }, { bgType = "AV", result = "win", timestamp = time() - 1800, rep = { faction = 729, gained = 1622 } } }
+                Window:RefreshCurrent()
+                local rep = av.rep
+                check(rep:IsShown() and rep.honorLogStanding:GetText() == "Honored" and rep.honorLogNext:GetText() == "5 games to Revered" and math.abs(rep.honorLogBar.honorLogFraction - 0.35) < 1e-9,
+                    "cards: the standing, the games to the next one and a bar: " .. tostring(rep.honorLogNext:GetText()))
+                check(rep.honorLogBar.honorLogColor[2] == 0.6 and rep:GetWidth() == 191 and rep.honorLogStanding.__wrapWidth + rep.honorLogNext.__wrapWidth <= 191, "cards: the client's green, and two texts that cannot overlap")
+                rep.__scripts.OnEnter(rep)
+                local text = tipText()
+                check(tipLines()[1] == "Faction 729" and tipLines()[2] == "Honored 4,200 / 12,000" and text:find("Revered | 5 games", 1, true) and text:find("Exalted | 18 games", 1, true)
+                    and text:find("1,602 reputation a game, over your last 2 games", 1, true), "cards: the tooltip has every standing ahead: " .. text)
+                check(not text:find("account view", 1, true), "cards: no account line in the character view")
+                S.viewMode = "account"
+                rep.__scripts.OnEnter(rep)
+                check(tipText():find("this character's, also in the account view", 1, true), "cards: the account view says whose reputation it is")
+                S.viewMode = "character"
+                rep.__scripts.OnLeave(rep)
+                check(not mock.tip.shown, "cards: the reputation tooltip goes away")
+                -- a battleground never played still shows its standing, and makes nothing up
+                check(di.none:IsShown() and di.rep:IsShown() and di.rep.honorLogStanding:GetText() == "Neutral" and di.rep.honorLogNext:GetText() == "Play one to measure"
+                    and di.rep.honorLogBar.honorLogColor[1] == 0.9, "cards: no games yet, but the standing is there")
+                di.rep.__scripts.OnEnter(di.rep)
+                check(tipText():find("Friendly | 3,000 to go", 1, true) and tipText():find("Play one game here", 1, true), "cards: without a rate the tooltip has the amounts only: " .. tipText())
+                -- the strip sits over the card's button, so it passes the click on
+                click(rep)
+                check(S.windowBattleground == "AV" and av.wash:IsShown(), "cards: a click on the strip chooses the card")
+                click(rep)
+                check(S.windowBattleground == "all", "cards: ...and clears it again")
+                mock.reputation[729], mock.repAmounts[729] = 8, { current = 42500, floor = 42000, ceiling = 42000 }
+                Window:RefreshCurrent()
+                check(rep.honorLogStanding:GetText() == "Exalted" and rep.honorLogNext:GetText() == "" and rep.honorLogBar.honorLogFraction == 1, "cards: Exalted is a full bar with nothing to do")
+                mock.repSecret[729] = true
+                Window:RefreshCurrent()
+                check(not rep:IsShown() and av.record:IsShown(), "cards: an unreadable standing hides the strip, not the card")
+                mock.repSecret[729] = nil
+                -- a hand-in while the tab is open: one redraw for a burst of events, none on another tab
+                mock.reputation[729], mock.repAmounts[729] = 6, { current = 13200, floor = 9000, ceiling = 21000 }
+                Window:RefreshCurrent()
+                mock.repAmounts[729].current = 20000
+                local realRefresh, redraws = Window.RefreshCurrent, 0
+                Window.RefreshCurrent = function(...) redraws = redraws + 1 return realRefresh(...) end
+                local wasDeferred = mock.deferTimers
+                mock.deferTimers = true
+                for _ = 1, 5 do HL:UPDATE_FACTION() end
+                check(redraws == 0, "cards: the redraw waits for the burst to end")
+                mock.advance(1)
+                check(redraws == 1 and rep.honorLogNext:GetText() == "1 game to Revered", "cards: a reputation change redraws the open tab once: " .. redraws .. ", " .. tostring(rep.honorLogNext:GetText()))
+                Window.tabs:Select("overview")
+                redraws = 0
+                HL:UPDATE_FACTION()
+                mock.advance(1)
+                check(redraws == 0, "cards: ...and leaves the other tabs alone")
+                mock.deferTimers = wasDeferred
+                Window.RefreshCurrent = realRefresh
+                Window.tabs:Select("battlegrounds")
+                mock.reputation[729], mock.repAmounts[729], mock.faction = saveRep, saveAmounts, saveFaction
+                db.char.history = {}
+                Window:RefreshCurrent()
+            end
 
             -- a click filters the table
             check(not av.wash:IsShown() and not av.edges[1]:IsShown(), "cards: no card is chosen to begin with")
@@ -6232,7 +6428,7 @@ local function run()
             local lastColumn = BG.COLUMNS[#BG.COLUMNS]
             check(lastColumn.x + lastColumn.w <= 830 and c.when.__wrapWidth == 104 and c.honor.__wrapWidth == 58 and c.damage.__wrapWidth == 64 and G.titles[1]:GetText() == "When" and G.titles[2]:GetText() == "Battleground"
                 and G.titles[12]:GetText() == "Healing" and G.titles[6]:GetText() == "Rank pts", "games: the columns fit the table, and their titles")
-            check(G.area:GetWidth() == 830 and G.area:GetHeight() == 154, "games: the scroll area")
+            check(G.area:GetWidth() == 830 and G.area:GetHeight() == 122, "games: the scroll area")
 
             -- tooltips of a row
             r1.__scripts.OnEnter(r1)
@@ -8245,6 +8441,20 @@ local function run()
                 p = reportOf(rec)
                 check(p.tiles[1].note:GetText() == "", "report: no model, no average")
                 HL.GetBattlegroundModel = function() return { honorPerGame = 398 } end
+
+                -- the reputation line under the tiles
+                mock.reputation[509], mock.repAmounts[509] = 5, { current = 5000, floor = 3000, ceiling = 9000 }
+                db.char.history = { { bgType = "AB", result = "win", timestamp = time(), rep = { faction = 509, gained = 200 } } }
+                p, st = reportOf(rec)
+                local withRep = st.card:GetHeight()
+                check(p.rep:IsShown() and p.repStrip.honorLogStanding:GetText() == "Faction 509: Friendly" and p.repStrip.honorLogNext:GetText() == "20 games to Honored", "report: the faction, the standing and the games to the next: "
+                    .. tostring(p.repStrip.honorLogStanding:GetText()) .. " / " .. tostring(p.repStrip.honorLogNext:GetText()))
+                p, st = reportOf(noRep)
+                check(not p.rep:IsShown() and st.card:GetHeight() == withRep - 30, "report: a game that gave no reputation has no line and a shorter card")
+                mock.repSecret[509] = true
+                p = reportOf(rec)
+                check(not p.rep:IsShown() and p.tiles[4]:IsShown(), "report: an unreadable standing hides the line, not the tile")
+                mock.repSecret[509], mock.reputation[509], mock.repAmounts[509] = nil, nil, nil
 
                 -- the highlight
                 db.char.history = { rec }
