@@ -1800,7 +1800,7 @@ local function NewContext(self)
         cap = self:GetHonorCap(),
         money = GetMoney and GetMoney() or 0,
         marks = self:GetAllCurrentMarks(),
-        level = Util.num(UnitLevel and UnitLevel("player")),
+        level = Rank and Rank.PlayerLevel and Rank:PlayerLevel() or Util.num(UnitLevel and UnitLevel("player")), -- one reader, so the demo can answer for it
         faction = Util.str(UnitFactionGroup and UnitFactionGroup("player")),
         info = info,
         pace = Rank and Rank.GetPace and Rank:GetPace() or { gamesPerDay = 0, pointsPerGame = 0 },

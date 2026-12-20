@@ -1577,6 +1577,8 @@ function HonorLog:HandleSlashCommand(msg)
             self.db.settings.honorCapWarning == false and L["off"] or L["on"], self.db.settings.honorCapWarnPct or 90)
     elseif cmd == "moment" then
         if self.Moments then self.Moments:Demo(arg) end
+    elseif cmd == "demo" then
+        if self.Demo then self.Demo:Toggle(arg:lower()) end
     elseif cmd == "probe" then
         if self.Probe then
             self.Probe:HandleCommand(arg)
@@ -1682,6 +1684,7 @@ function HonorLog:PrintHelp()
     print(string.format(HELP_LINE, "/honorlog cap [on|off|percent]", L["Honor cap warning"]))
     print(string.format(HELP_LINE, "/honorlog rank [n]", L["Rank summary, or the plan to rank n"]))
     print(string.format(HELP_LINE, "/honorlog moment [report|rank|cap|recap [week]]", L["Show a card now"]))
+    print(string.format(HELP_LINE, "/honorlog demo", L["Show every screen with sample data, saving nothing"]))
     print(string.format(HELP_LINE, "/honorlog probe [on|off|status|clear]", L["Record what PvP data the client exposes (for developers)"]))
     print(string.format(HELP_LINE, "/honorlog probe guild|r or |cffffffffgroup", L["Send one hidden test message and report whether sharing works (for developers)"]))
     print(string.format(HELP_LINE, "/honorlog probe ui", L["Record which Blizzard templates and art this client has (for developers)"]))
