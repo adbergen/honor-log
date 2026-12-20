@@ -1072,6 +1072,11 @@ rawset(GameTooltip, "AddLine", function(_, text, r, g, b) M.tip.lines[#M.tip.lin
 rawset(GameTooltip, "AddDoubleLine", function(_, left, right, r, g, b)
     M.tip.lines[#M.tip.lines + 1] = { text = tostring(left) .. " | " .. tostring(right), r = r, g = g, b = b }
 end)
+-- The Forever client (as wowless runs it) raises on SetText without a colour: "bad argument #2 (number expected)".
+rawset(GameTooltip, "SetText", function(_, text, r, g, b)
+    if type(r) ~= "number" then error("bad argument #2 to 'SetText' (number expected)", 2) end
+    M.tip.lines[#M.tip.lines + 1] = { text = text, r = r, g = g, b = b }
+end)
 rawset(GameTooltip, "Show", function() M.tip.shown = true end)
 rawset(GameTooltip, "Hide", function() M.tip.shown = false end)
 

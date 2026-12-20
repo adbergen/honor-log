@@ -1,7 +1,7 @@
 -- HonorLog Window
 -- The full window: a frame that looks like an extension of Blizzard's PvP tab, with one tab per registered
 -- screen. Screens register themselves (UI/Screens/*.lua) with a create function; a screen's frame is
--- built the first time its tab is shown. The small frame in UI/MainFrame.lua stays the in-battleground tracker.
+-- built the first time its tab is shown. The small tracker in UI/Tracker.lua stays the in-battleground view.
 --
 -- Nothing exists before first use: no frame, no ticker, no OnUpdate. While the window is hidden a data
 -- change only marks it dirty; the next show refreshes. Loaded after Kit, before the screens.
@@ -20,6 +20,7 @@ HonorLog.Window = Window
 local FRAME_NAME = "HonorLogWindow"
 local WIDTH, HEIGHT = 900, 540
 local TICK_SECONDS = 30
+local STRIP = 22 -- the demo strip along the bottom: the window grows by this much while a demo runs
 Window.ICON = "Interface\\Icons\\Spell_Holy_ChampionsBond" -- the broker object's icon, used when it has none yet
 
 Window.screens = {} -- { key, title, order, create }, in tab order
@@ -101,8 +102,9 @@ end
 
 function Window:UpdateTitleBar()
     if not self.frame then return end
-    local name = Util.unitName("player")
-    local level = num(call(UnitLevel, "player"))
+    local demo = HonorLog.Demo and HonorLog.Demo.active
+    local name = demo and HonorLog.Demo.heroName or Util.unitName("player")
+    local level = demo and HonorLog.Rank and HonorLog.Rank:PlayerLevel() or num(call(UnitLevel, "player"))
     local class = str((call(UnitClass, "player")))
     local left
     if name and level then
@@ -146,7 +148,7 @@ function Window:Create()
     report(err)
     if not self.failed then
         self.failed = true
-        HonorLog:Say(L["The HonorLog window could not be built on this client. /honorlog mini still opens the small frame."])
+        HonorLog:Say(L["The HonorLog window could not be built on this client. /honorlog mini still opens the small tracker."])
     end
     return nil
 end
@@ -179,8 +181,10 @@ function Window:Build()
     self.leftText = Kit:Text(bar, "grey")
     self.leftText:SetPoint("TOPLEFT", frame, "TOPLEFT", 112, -7) -- clear of the portrait frame's gold arc, which reaches about 105 px along the title bar
     self.rightText = Kit:Text(bar, "grey")
-    self.rightText:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -30, -7)
+    self.rightText:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -52, -7) -- clear of the ? button
     self.rightText:SetJustifyH("RIGHT")
+
+    self:BuildHelpButton(frame)
 
     self.tabs = Kit:Tabs(frame, function(key) Window:ShowScreen(key) end)
     for _, def in ipairs(self.screens) do self.tabs:Add(def.key, def.title) end
@@ -198,8 +202,84 @@ function Window:Build()
             Window.ticker:Cancel()
             Window.ticker = nil
         end
+        if HonorLog.Help then HonorLog.Help:Hide() end
+        if HonorLog.Demo and HonorLog.Demo.active then HonorLog.Demo:End("closed") end
     end)
     return frame
+end
+
+-- The ? left of the close button opens "How it works" (UI/Help.lua). It sits above the drag strip, which
+-- reaches to the close button.
+function Window:BuildHelpButton(frame)
+    local button = CreateFrame("Button", nil, frame)
+    button:SetSize(18, 18)
+    local drag = frame.honorLogDrag
+    button:SetFrameLevel((drag and num(drag:GetFrameLevel()) or 0) + 2)
+    button:SetPoint("RIGHT", frame.honorLogClose or frame, frame.honorLogClose and "LEFT" or "TOPRIGHT", -2, 0)
+    local ground = button:CreateTexture(nil, "BACKGROUND")
+    ground:SetAllPoints(button)
+    Kit:Paint(ground, Kit.SURFACES.groundRaised)
+    local line = Kit.COLORS.line
+    Kit:Edges(button, line[1], line[2], line[3], 1)
+    local hover = button:CreateTexture(nil, "HIGHLIGHT")
+    hover:SetAllPoints(button)
+    Kit:Paint(hover, Kit.SURFACES.hover)
+    local mark = Kit:Text(button, "label")
+    mark:SetPoint("CENTER", 0, 0)
+    mark:SetText(L["?"])
+    button:SetScript("OnClick", function()
+        if HonorLog.Help then HonorLog.Help:Toggle() end
+    end)
+    button:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:SetText(L["How it works"], 1, 0.82, 0)
+        GameTooltip:Show()
+    end)
+    button:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    self.helpButton = button
+end
+
+--------------------------------------------------------------------------------
+-- Demo strip
+--------------------------------------------------------------------------------
+
+-- While a demo runs (Modules/Demo.lua) the window is STRIP pixels taller, so the screens keep their size, and
+-- a strip along the bottom says the data is sample data and has the Exit button.
+function Window:SetDemo(on)
+    local frame = self.frame
+    if not frame then return end
+    local content = frame.honorLogContent
+    if on then
+        if not self.demoStrip then
+            local strip = CreateFrame("Frame", nil, frame)
+            strip:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 6, 6)
+            strip:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -6, 6)
+            strip:SetHeight(STRIP)
+            local wash = strip:CreateTexture(nil, "BACKGROUND")
+            wash:SetAllPoints(strip)
+            Kit:Paint(wash, Kit.SURFACES.selected)
+            local gold = Kit.COLORS.gold
+            Kit:Edges(strip, gold[1], gold[2], gold[3], 1)
+            local text = Kit:FixedText(strip, "label", 500)
+            text:SetPoint("LEFT", strip, "LEFT", 10, 0)
+            text:SetText(L["Sample data. Nothing is saved."])
+            local exit = Kit:Button(strip, L["Exit"], "small")
+            exit:SetSize(70, 18)
+            exit:SetPoint("RIGHT", strip, "RIGHT", -4, 0)
+            exit:SetScript("OnClick", function()
+                if HonorLog.Demo then HonorLog.Demo:End("exit") end
+            end)
+            strip.honorLogText, strip.honorLogExit = text, exit
+            self.demoStrip = strip
+        end
+        frame:SetHeight(HEIGHT + STRIP)
+        content:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -6, 6 + STRIP)
+        self.demoStrip:Show()
+    else
+        if self.demoStrip then self.demoStrip:Hide() end
+        frame:SetHeight(HEIGHT)
+        content:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -6, 6)
+    end
 end
 
 --------------------------------------------------------------------------------

@@ -56,8 +56,9 @@ local function run()
         "Modules/DI.lua", "Modules/Rank.lua", "Modules/Quests.lua", "Modules/Characters.lua", "Modules/Weeks.lua", "Modules/WorldLog.lua", "Modules/Met.lua", "Modules/Recommend.lua", "Modules/VendorScanner.lua", "Modules/Probe.lua",
         "Model.lua",
         "UI/Theme.lua", "UI/MapPin.lua", "UI/Animation.lua", "UI/Options.lua",
-        "UI/Export.lua", "UI/Kit.lua", "UI/RankPane.lua", "UI/GearVendors.lua", "UI/Window.lua", "UI/Tracker.lua", "UI/Screens/Overview.lua", "UI/Screens/RankPlan.lua",
+        "UI/Export.lua", "UI/Kit.lua", "UI/RankPane.lua", "UI/GearVendors.lua", "UI/Window.lua", "UI/Tracker.lua", "UI/Help.lua", "UI/Screens/Overview.lua", "UI/Screens/RankPlan.lua",
         "UI/Screens/Gear.lua", "UI/Screens/Battlegrounds.lua", "UI/Screens/WorldPvP.lua", "UI/Screens/Quests.lua", "UI/Screens/Players.lua", "UI/Screens/Characters.lua", "UI/Moments.lua",
+        "Modules/Demo.lua",
     }
     local tocFiles = {}
     for line in io.lines(ROOT .. "/HonorLog.toc") do
@@ -3729,9 +3730,11 @@ local function run()
         local expect = {
             { "Honor", "1,200 / 5,000", Kit.COLORS.white }, { HL:GetBGDisplayName("AB") .. " marks", "10 / 10", Kit.COLORS.green },
             { "Rank", "3 / 6", Kit.COLORS.red }, { "Level", "35 / 55", Kit.COLORS.red },
-            { "Gold", "2g / 1g", Kit.COLORS.green }, { "The League of Arathor", "Neutral / Friendly", Kit.COLORS.white },
+            { "Gold", "2g / 1g", Kit.COLORS.green }, { "Reputation", "Neutral / Friendly", Kit.COLORS.white },
         }
         check(gr.count == 6, "overview: one line per requirement")
+        check(gr.frames[6].tip:IsShown() and gr.frames[6].tip.honorLogText == "The League of Arathor: Neutral / Friendly",
+            "overview: the reputation row names its faction on hover: " .. tostring(gr.frames[6].tip.honorLogText))
         for i, e in ipairs(expect) do
             local rf = gr.frames[i]
             check(rf.label:GetText() == e[1] and rf.value:GetText() == e[2], "overview: goal row " .. i .. " reads " .. tostring(rf.label:GetText()) .. " " .. tostring(rf.value:GetText()))
@@ -11241,6 +11244,9 @@ check(secretBeta and secretBeta.weekText == nil and secretBeta.rankTitle == nil,
 
     -- The probe's widget, nearby-player and duel recording (its own spec file).
     dofile(ROOT .. "/Tests/spec_probe.lua")({ HonorLog = HL, mock = mock, check = check, printed = printed })
+
+    -- The How it works card and the demo (its own spec file).
+    dofile(ROOT .. "/Tests/spec_help_demo.lua")(check, HL, mock)
 
     -- The mock's registration rules are live: the restricted event raises.
     local ok = pcall(UIParent.RegisterEvent, UIParent, "COMBAT_LOG_EVENT_UNFILTERED")

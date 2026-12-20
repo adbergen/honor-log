@@ -109,6 +109,7 @@ Load order is the `.toc`, mirrored in `Tests/run.lua` `FILES`. 3.0 adds:
 | `Modules/Guild.lua` | `Modules/Nearby.lua` | §6.8 |
 | `UI/Tracker.lua` | `UI/Window.lua` | the small tracker on the Kit, replacing `UI/MainFrame.lua` |
 | `UI/Help.lua` | `UI/Tracker.lua` | "How it works" (§5.10) |
+| `Modules/Demo.lua` | `UI/Moments.lua` (last) | the demo (§5.13); it replaces and holds back functions from the modules and cards before it |
 | `UI/BattlegroundBox.lua` | `UI/Help.lua` | §6.6 |
 | `UI/Nearby.lua` | `UI/BattlegroundBox.lua` | §6.7 |
 | `UI/Screens/Guild.lua` | `UI/Screens/Characters.lua` | §5.9 |
@@ -172,8 +173,9 @@ The window (`UI/Window.lua`) is 900 x 540, with the content area 888 x 510 and s
 - **Sharing on:** the guild board for the rank week. Members running HonorLog with sharing on are ranked on wins, win rate, honor, killing blows and world kills. Rank is shown but not ranked, because the weekly cap flattens it.
 
 ### 5.10 How it works (new, `UI/Help.lua`)
-- A Kit card opened from the `?`.
-- One short paragraph per number: honor, marks, Rank Points, reputation, the estimates, the ledger, what is saved and what is shared.
+- A Kit card opened from the `?` button, which sits left of the close button on the title bar. The card closes with the window.
+- One short paragraph per number: honor, marks, Rank Points, reputation, the estimates (about N games, ready dates), what is saved and what is shared (nothing leaves the computer today).
+- The ledger, the battleground box, nearby enemies and the guild board get their paragraphs when they ship.
 - It is written in the copy rules' style and has no marketing.
 
 ### 5.11 Small tracker (`UI/Tracker.lua`)
@@ -192,6 +194,14 @@ The window (`UI/Window.lua`) is 900 x 540, with the content area 888 x 510 and s
 - As today: the game report, rank up, the honor cap and the weekly recap.
 - The recap gives the reason when a week gave no Rank Points (`GetWeekRankReason`) and puts values on its day bars.
 - New card kind **ask** (§7.2) for one-time questions.
+
+### 5.13 Demo (`Modules/Demo.lua`)
+- `/honorlog demo` fills every screen with sample data. It saves nothing and is never used for marketing pictures.
+- `HonorLog.db` is a table of references to `HonorLogDB` and `HonorLogCharDB`. The demo swaps it for a table over stores of its own (made by `InitializeDB` with the two globals set aside, then put back) and restores the real table when it ends. The saved variables are not changed by one byte.
+- The sample is built with `RecordGame`, `RecordWorldKill`, `RecordWorldDeath`, `AddHonorGain` and `AddGoal`, from invented names and a fixed seed, with chat lines, sounds and cards held back while it is built.
+- The client reads behind `Rank:GetInfo`, `Rank:PlayerLevel`, `GetHonorSummary`, `GetCurrentHonor`, `GetHonorCap`, `GetCurrentMarks`, `GetAllCurrentMarks` and `GetReputationProgress` answer with sample values. Vendor scans, quest rewards and bag contents stay real.
+- The window grows by one strip: "Sample data. Nothing is saved." and an Exit button.
+- It ends on a second `/honorlog demo`, Exit, closing the window, entering any instance, a real PvP event (a kill, a death, honor gained, a game starting) and logout. Each ends it before the event is handled, so the event lands in the player's own data. It does not start inside an instance.
 
 ## 6. Systems
 

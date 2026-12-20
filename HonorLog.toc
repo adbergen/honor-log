@@ -58,6 +58,7 @@ UI\RankPane.lua
 UI\GearVendors.lua
 UI\Window.lua
 UI\Tracker.lua
+UI\Help.lua
 UI\Screens\Overview.lua
 UI\Screens\RankPlan.lua
 UI\Screens\Gear.lua
@@ -67,3 +68,5 @@ UI\Screens\Quests.lua
 UI\Screens\Players.lua
 UI\Screens\Characters.lua
 UI\Moments.lua
+
+Modules\Demo.lua
