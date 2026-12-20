@@ -5118,7 +5118,7 @@ local function run()
             local item1 = HL.GearDB[BLUE]
             check(detail.icon:IsShown() and detail.icon.honorLogItemID == BLUE and not detail.none:IsShown(), "detail: the head shows the chosen goal's icon")
             check(detail.name:GetText() == Kit:QualityHex(detail.icon.honorLogQuality) .. gp1.name .. "|r" and detail.name.__wrapWidth == 276, "detail: the name in its quality colour, on one line")
-            check(detail.sub:GetText() == "Head \194\183 Item level 60 \194\183 Requires level 55", "detail: slot, item level and required level: " .. tostring(detail.sub:GetText()))
+            check(detail.sub:GetText() == "Head \194\183 Item Level 60 \194\183 Requires Level 55", "detail: slot, item level and required level: " .. tostring(detail.sub:GetText()))
             local function takesOf() local out = {} for _, r in ipairs(detail.takes) do if r:IsShown() then out[#out + 1] = r end end return out end
             local takes = takesOf()
             local kinds = {}

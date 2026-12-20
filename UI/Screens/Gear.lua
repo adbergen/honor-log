@@ -786,8 +786,8 @@ local function refreshDetail(b, state)
     local sub = {}
     if item then
         if item.slot then sub[#sub + 1] = Vendors.SlotName(item.slot) end
-        if num(item.ilvl) and item.ilvl > 0 then sub[#sub + 1] = string.format(L["Item level %d"], item.ilvl) end
-        if num(item.reqLevel) and item.reqLevel > 1 then sub[#sub + 1] = string.format(L["Requires level %d"], item.reqLevel) end
+        if num(item.ilvl) and item.ilvl > 0 then sub[#sub + 1] = string.format(L["Item Level %d"], item.ilvl) end
+        if num(item.reqLevel) and item.reqLevel > 1 then sub[#sub + 1] = string.format(L["Requires Level %d"], item.reqLevel) end
     end
     b.sub:SetText(table.concat(sub, " " .. DOT .. " "))
     refreshButtons(b, chosen, state)
