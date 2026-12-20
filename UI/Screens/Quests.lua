@@ -459,7 +459,7 @@ local function showDetail(d, q)
     if open then
         local facts = {
             { L["Battleground"], bgFull(q.bg) },
-            { L["Level"], q.level and string.format(L["Level %d"], q.level) or L["Any level"] },
+            { L["Level"], q.level and tostring(q.level) or L["Any level"] },
         }
         if q.kind == "repeat" then
             facts[#facts + 1] = { L["Type"], L["Repeatable"] }

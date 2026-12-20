@@ -7944,7 +7944,7 @@ local function run()
             check(D.foot:GetText() == "HonorLog lists the PvP quests the game data names. Some may not be offered at your level.", "detail: the foot")
             click(rowOf(d2).click)
             D = P.detail
-            check(D.state:GetText() == "Not picked up yet." and D.about[1].label:IsShown() and D.about[1].value:GetText() == HL:GetBGDisplayName(DB[d2].bg) and D.about[2].value:GetText() == "Level 60" and D.hint:IsShown() and not D.objNone:IsShown() and not D.objects[1]:IsShown(), "detail: an open quest says where, which level and how to pick it up")
+            check(D.state:GetText() == "Not picked up yet." and D.about[1].label:IsShown() and D.about[1].value:GetText() == HL:GetBGDisplayName(DB[d2].bg) and D.about[2].value:GetText() == "60" and D.hint:IsShown() and not D.objNone:IsShown() and not D.objects[1]:IsShown(), "detail: an open quest says where, which level and how to pick it up")
             dofile(ROOT .. "/Tests/spec_gear_quests_characters.lua")(ROOT, check, Window, Kit, HL, "questdetail", { D = D })
             HonorLogDB.questRewards[d2] = { count = 3, last = time(), honor = 1200, rank = 500, marks = { WSG = 3 }, money = 12345, xp = 880,
                 place = { name = "Quartermaster Fiery-Name", map = 1459, x = 36.8, y = 77.2, zone = "Alterac Mountains", subzone = "Dun Baldar" } }
