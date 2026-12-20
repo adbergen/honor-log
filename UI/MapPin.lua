@@ -10,7 +10,7 @@
 -- replaced and no secure or protected frame is touched. Fields put on Blizzard frames start
 -- with "honorLog".
 --
--- Loaded after Data.lua and Core.lua (it adds methods to HonorLog) and after UI/Theme.lua.
+-- Loaded after Data.lua and Core.lua (it adds methods to HonorLog) and after UI/Theme.lua (the colour comes from the Kit, which loads later and is read at call time).
 
 local _, HonorLog = ...
 local Util = HonorLog.Util
@@ -46,7 +46,7 @@ local arrow = nil
 MapPin.arrowInfo = { state = "none" }
 
 local function gold()
-    local t = HonorLog.Theme and HonorLog.Theme.neutral
+    local t = HonorLog.Kit and HonorLog.Kit.COLORS.honor
     return t and t[1] or 1, t and t[2] or 0.85, t and t[3] or 0.25
 end
 

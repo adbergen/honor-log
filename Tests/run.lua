@@ -55,8 +55,8 @@ local function run()
         "Modules/BattlegroundBase.lua", "Modules/AV.lua", "Modules/AB.lua", "Modules/WSG.lua",
         "Modules/DI.lua", "Modules/Rank.lua", "Modules/Quests.lua", "Modules/Characters.lua", "Modules/Weeks.lua", "Modules/WorldLog.lua", "Modules/Met.lua", "Modules/Recommend.lua", "Modules/VendorScanner.lua", "Modules/Probe.lua",
         "Model.lua",
-        "UI/Theme.lua", "UI/MapPin.lua", "UI/Animation.lua", "UI/MainFrame.lua", "UI/GoalsPanel.lua", "UI/Options.lua",
-        "UI/Export.lua", "UI/Kit.lua", "UI/RankPane.lua", "UI/GearVendors.lua", "UI/Window.lua", "UI/Screens/Overview.lua", "UI/Screens/RankPlan.lua",
+        "UI/Theme.lua", "UI/MapPin.lua", "UI/Animation.lua", "UI/Options.lua",
+        "UI/Export.lua", "UI/Kit.lua", "UI/RankPane.lua", "UI/GearVendors.lua", "UI/Window.lua", "UI/Tracker.lua", "UI/Screens/Overview.lua", "UI/Screens/RankPlan.lua",
         "UI/Screens/Gear.lua", "UI/Screens/Battlegrounds.lua", "UI/Screens/WorldPvP.lua", "UI/Screens/Quests.lua", "UI/Screens/Players.lua", "UI/Screens/Characters.lua", "UI/Moments.lua",
     }
     local tocFiles = {}
@@ -101,7 +101,7 @@ local function run()
     check(type(HonorLogCharDB) == "table", "HonorLogCharDB initialised")
     check(HonorLog.db and HonorLog.db.char == HonorLogCharDB, "db wired to saved variables")
     check(not printedMatching("HonorLog ERROR"), "init reported an error: " .. tostring(printedMatching("HonorLog ERROR")))
-    check(HonorLog.mainFrame, "main frame built")
+    check(HonorLog.Tracker and HonorLog.Tracker.frame and HonorLog.Tracker:IsShown(), "the small tracker is built and shown by default")
 
     -- Restricted events must not be registered; the combat log stays off.
     for _, frame in ipairs(mock.frames) do
@@ -260,7 +260,7 @@ local function run()
     check(HL.BG_MARK_ITEMS.AV == 20560 and HL.BG_MARK_ITEMS.WSG == 20558 and HL.BG_MARK_ITEMS.AB == 20559 and HL.BG_MARK_ITEMS.DI == 274895,
         "mark items per battleground")
     check(HL.Battlegrounds.EotS == nil, "EotS is no longer a tracked battleground")
-    check(HL.mainFrame.bgCards.DI and not HL.mainFrame.bgCards.EotS, "stats UI has a DI card and no EotS card")
+    check(HL.Tracker.bgRows.DI and not HL.Tracker.bgRows.EotS, "the tracker has a DI row and no EotS row")
     check(HL.db.global.battlegrounds.DI and not HL.db.global.battlegrounds.EotS, "DI defaults exist, EotS aggregate is gone")
     for _, frame in ipairs(mock.frames) do
         check(not frame.__events.HONOR_XP_UPDATE and not frame.__events.CHAT_MSG_SYSTEM, "TBC honor events are not registered")
@@ -608,9 +608,7 @@ local function run()
     slash("test DI")
     slash("test kill")
     slash("test death")
-    HL:ShowBGTooltip(HL.mainFrame.bgCards.WSG, "WSG")
-    HL:ShowWorldTooltip(HL.mainFrame.worldCard)
-    HL:UpdateMainFrame()
+    HL.Tracker:Update()
 
     ----------------------------------------------------------------------
     -- Round 2: the rank climb
@@ -796,10 +794,11 @@ local function run()
     setRank(4, 300, 6, 3, 5)
     HL.db.settings.showRankBar = true
     Rank:Refresh()
-    local rui = HL.rankUI
-    check(rui.bar:IsShown() and rui.tab:IsShown(), "rank bar and Rank tab shown with data")
-    check(rui.bar.title:GetText() == "R4 Master Sergeant" and rui.bar.text:GetText() == "300 / 1,350 \194\183 cap R6", "rank bar text: " .. tostring(rui.bar.text:GetText()))
-    check(rui.markerAt == nil, "no cap marker when the cap is beyond this rank")
+    local rrow = HL.Tracker.rankRow
+    check(HL.Tracker.rankShown and rrow:IsShown(), "the tracker's rank bar is shown with data")
+    check(rrow.title:GetText() == "Rank 4: Master Sergeant" and rrow.barText:GetText() == "300 / 1,350 Rank Points" and rrow.note:GetText() == "Weekly cap: rank 6",
+        "rank bar text: " .. tostring(rrow.barText:GetText()) .. " / " .. tostring(rrow.note:GetText()))
+    check(HL.Tracker.markerAt == nil, "no cap marker when the cap is beyond this rank")
     local tip = { lines = {} }
     function tip:AddLine(t) self.lines[#self.lines + 1] = t end
     function tip:AddDoubleLine(l, r) self.lines[#self.lines + 1] = l .. " " .. r end
@@ -820,26 +819,9 @@ local function run()
     check(countPlain("Rank 8: Knight-Captain") >= 1 and countPlain("Limited by cap") >= 1, "/honorlog rank 8 prints the plan")
     slash("rank 2")
     check(countPlain("already reached") >= 1, "/honorlog rank for a reached rank")
-    HL:ShowBGTooltip(HL.mainFrame.bgCards.WSG, "WSG")
     HL.ldb.OnTooltipShow(GameTooltip)
 
-    -- The Rank tab with data.
-    HL:SetExpanded(true)
-    HL:SwitchTab("rank")
-    check(HL.mainFrame.currentView == "rank" and rui.panel:IsShown() and not HL.mainFrame.expanded:IsShown(), "Rank tab shows the rank panel")
-    check(#rui.panel.rows == 14 and rui.panel.rows[4].name:GetText() == "R4 Master Sergeant", "the table has ranks 1-14")
-    check(rui.panel.rows[1].detail:GetText():find("reached", 1, true) and rui.panel.rows[8].detail:GetText():find("to go", 1, true), "reached and open rows")
-    check(rui.panel.rows[8].tag:GetText() == "cap" and rui.panel.rows[5].tag:GetText() == "pace", "limited-by tags")
-    check(rui.panel.rows[8].icons[2]:IsShown() and not rui.panel.rows[8].icons[3]:IsShown() and not rui.panel.rows[5].icons[1]:IsShown(), "reward icons per rank")
-    check(rui.panel.lines[1]:GetText():find("Master Sergeant", 1, true), "summary line")
-    -- (Not the Goals tab: GoalsPanel.lua's Update indexes DI in tables that only list AV, AB, WSG, EotS. Round 3.)
-    HL:SwitchTab("stats")
-    check(HL.mainFrame.currentView == "stats" and not rui.panel:IsShown() and not rui.tab.isActive, "switching to Stats hides the rank panel")
-    HL:SetExpanded(false)
-
-    -- No rank data: nothing errors and the rank UI hides.
-    HL:SetExpanded(true)
-    HL:SwitchTab("rank")
+    -- No rank data: nothing errors and the tracker's rank bar hides.
     mock.rankWindow.noData = true
     check(Rank:GetInfo() == nil and Rank:PlanToRank(8) == nil and Rank:BrokerText() == nil, "no data: GetInfo, PlanToRank and BrokerText give nil")
     local errorsBefore = #mock.handledErrors
@@ -847,19 +829,15 @@ local function run()
     mock.fireEvent("CURRENCY_DISPLAY_UPDATE", 3468, 0, 0)
     mock.fireEvent("MAJOR_FACTION_RENOWN_LEVEL_CHANGED", 2800, 1, 0)
     mock.fireEvent("PLAYER_PVP_RANK_CHANGED", "player")
-    HL:UpdateMainFrame()
+    HL.Tracker:Update()
     HL:UpdateLDB()
-    check(not rui.bar:IsShown() and not rui.tab:IsShown() and not rui.barActive, "no data: the rank bar and the Rank tab hide")
-    check(HL.mainFrame.currentView ~= "rank" and not rui.panel:IsShown(), "no data: the Rank view falls back to Stats")
-    rui.panel:Update(nil)
-    check(rui.panel.lines[1]:GetText():find("No PvP rank data", 1, true), "the Rank panel builds without data")
+    check(not HL.Tracker.rankShown and not rrow:IsShown(), "no data: the tracker's rank bar hides")
     slash("rank")
     check(countPlain("No PvP rank data") >= 1 and #mock.handledErrors == errorsBefore, "/honorlog rank without data")
     mock.rankWindow.noData = false
     setRank(4, 300, 6, 3, 5)
     Rank:Refresh()
-    check(rui.bar:IsShown() and rui.tab:IsShown(), "the rank UI returns when data does")
-    HL:SetExpanded(false)
+    check(HL.Tracker.rankShown and rrow:IsShown(), "the rank bar returns when data does")
 
     -- Options: the stale Eye of the Storm toggle is gone; rank settings exist.
     check(_G.HonorLogDICheck and not _G.HonorLogEotSCheck, "options: Darkspear Islands card toggle replaces Eye of the Storm")
@@ -1025,123 +1003,7 @@ local function run()
         slash("goal advice")
         check(countPlain("spend before you cap") >= 1, "/honorlog goal advice prints it")
 
-        -- The Goals tab renders with goals present (the crash) and with none.
-        HL:SetExpanded(true)
-        HL:SwitchTab("goals")
-        local goalsPanel = HL.mainFrame.goalsPanel
-        local errs = #mock.handledErrors
-        HL:UpdateGoalsPanel()
-        check(HL.mainFrame.currentView == "goals" and goalsPanel:IsShown(), "the Goals tab shows its panel")
-        check(goalsPanel.adviceBar:IsShown() and goalsPanel.adviceBar.text:GetText():find("spend before you cap", 1, true), "the goals header warns before the cap")
-        local card1 = goalsPanel.goalCards[1]
-        check(card1:IsShown() and card1.currencyLine:GetText():find("Honor", 1, true) and card1.statusLine:GetText():find("Ready to buy", 1, true), "a ready goal card")
-        check(goalsPanel.totalsText:GetText():find("Honor", 1, true), "the totals bar reads: " .. tostring(goalsPanel.totalsText:GetText()))
-        mock.currencies[1792].quantity = 8200
-        mock.bagItems[20560] = 5
-        HL:UpdateGoalsPanel()
-        check(not goalsPanel.adviceBar:IsShown(), "the header warning goes away")
-        check(card1.statusLine:GetText():find("Ready", 1, true), "a goal card shows its ready date: " .. tostring(card1.statusLine:GetText()))
-        HL:UpdateGoalsCompact()
-        -- An epic card: the two parts as sub-rows, the rank badge, rank locked until a week
-        HL:AddGoal(EPIC)
-        mock.bagContents = { BLUE }
-        HL:UpdateGoalsPanel()
-        local epicCard = goalsPanel.goalCards[4]
-        check(epicCard.partRows[1]:IsShown() and epicCard.partRows[1]:GetText():find("owned", 1, true) and epicCard.partRows[2]:IsShown() and not epicCard.partRows[2]:GetText():find("owned", 1, true), "epic card: blue piece owned, Seal missing")
-        check(epicCard.partRows[2]:GetText():find("2,650", 1, true) or epicCard.partRows[2]:GetText():find("2650", 1, true), "epic card: the Seal's cost")
-        check(epicCard.statusLine:GetText():find("locked until week " .. plan.earliestWeekByCap, 1, true), "epic card: locked until week N: " .. tostring(epicCard.statusLine:GetText()))
-        check(epicCard.currencyLine:GetText():find("Rank 4/13", 1, true), "epic card: rank row")
-        check(not goalsPanel.goalCards[1].partRows[1]:IsShown(), "a blue piece card has no part rows")
-        mock.rankWindow.cap = 14 -- the cap no longer limits: a date instead
-        local pg = HL:GetGoalProgress(EPIC)
-        check(pg.rank.limitedBy ~= "cap", "no cap limit with a high weekly cap")
-        HL:UpdateGoalsPanel()
-        check(epicCard.statusLine:GetText():find("Rank 13 \194\183", 1, true), "epic card: Rank N date badge: " .. tostring(epicCard.statusLine:GetText()))
-        mock.rankWindow.cap = 6
-        mock.bagContents = {}
-        HL:RemoveGoal(EPIC)
-        -- Reputation cards, multi-faction included
-        HL:AddGoal(REP_ITEM)
-        HL:AddGoal(MULTI_REP)
-        HL:UpdateGoalsPanel()
-        check(goalsPanel.goalCards[4].currencyLine:GetText():find("Neutral/Friendly", 1, true) or goalsPanel.goalCards[4].currencyLine:GetText():find("Friendly", 1, true), "reputation card")
-        check(goalsPanel.goalCards[5].currencyLine:GetText():find("Friendly reputation", 1, true), "multi-faction card: requirement only")
-        -- Tooltip text paths
-        goalsPanel.goalCards[1]:GetScript("OnEnter")(goalsPanel.goalCards[1])
-        goalsPanel.totalsBar:GetScript("OnEnter")(goalsPanel.totalsBar)
-        HL:RemoveGoal(REP_ITEM)
-        HL:RemoveGoal(MULTI_REP)
-        -- Waterfall mode renders too
-        HL.db.settings.goalProgressMode = "waterfall"
-        HL:UpdateGoalsPanel()
-        HL.db.settings.goalProgressMode = "shared"
-        -- With none
         for _, id in ipairs({ W1, W2, W3 }) do HL:RemoveGoal(id) end
-        HL:UpdateGoalsPanel()
-        HL:UpdateGoalsCompact()
-        check(goalsPanel.emptyState:IsShown() and not goalsPanel.totalsBar:IsShown(), "the Goals tab with no goals shows the empty state")
-        check(#mock.handledErrors == errs and not printedMatching("HonorLog ERROR"), "the Goals tab raised no error: " .. tostring(mock.handledErrors[errs + 1]))
-        HL:SwitchTab("stats")
-        HL:SetExpanded(false)
-
-        -- The picker: faction and class defaults, legacy items, filters.
-        HL:ShowGoalPicker()
-        local picker = _G.HonorLogGoalPicker
-        check(picker and picker.filters.class == "WARRIOR" and picker:IsShown(), "the picker opens on the player's class")
-        check(#picker.shownItems > 0, "the picker lists items: " .. tostring(#picker.shownItems) .. " " .. tostring(mock.handledErrors[1]) .. tostring(picker.filters.class))
-        local function listed(id)
-            for _, e in ipairs(picker.shownItems) do if e.itemID == id then return true end end
-            return false
-        end
-        local otherFaction, otherClass = 0, 0
-        for _, e in ipairs(picker.shownItems) do
-            if e.data.faction == "Horde" then otherFaction = otherFaction + 1 end
-            if e.data.class and e.data.class ~= "WARRIOR" then otherClass = otherClass + 1 end
-        end
-        check(otherFaction == 0 and not listed(HORDE_BLUE), "the faction filter hides the other faction")
-        check(otherClass == 0 and listed(BLUE) and listed(EPIC), "the class default shows the player's class only")
-        picker.filters.class = nil
-        picker:RefreshItems()
-        local mages = 0
-        for _, e in ipairs(picker.shownItems) do if e.data.class == "MAGE" then mages = mages + 1 end end
-        check(mages > 0 and not listed(HORDE_BLUE), "class 'any' shows other classes, still not the other faction")
-        mock.faction = "Horde"
-        picker:RefreshItems()
-        check(listed(HORDE_BLUE) and not listed(BLUE), "a Horde player sees Horde items and not Alliance ones")
-        mock.faction = "Alliance"
-        picker.filters.class = "WARRIOR"
-        picker:RefreshItems()
-        check(not listed(MULTI_REP), "a legacy item is hidden")
-        picker.filters.unverified = true
-        picker:RefreshItems()
-        check(listed(MULTI_REP), "show unverified lists it")
-        picker.filters.unverified = false
-        HonorLogDB.scannedGear[MULTI_REP] = { honor = 0, marks = {}, gold = 500, seen = 1, npc = "t" }
-        picker:RefreshItems()
-        check(listed(MULTI_REP) and HL:IsGearAvailable(MULTI_REP) and HL:GetGearItem(MULTI_REP).stocked, "a scan that saw it stocked shows a legacy item")
-        HonorLogDB.scannedGear = {}
-        picker.filters.slot, picker.filters.source = "HEAD", "UPGRADE"
-        picker:RefreshItems()
-        local ok = #picker.shownItems > 0
-        for _, e in ipairs(picker.shownItems) do ok = ok and e.data.slot == "HEAD" and e.data.source == "UPGRADE" end
-        check(ok and listed(EPIC) and not listed(BLUE), "slot and source filters")
-        picker.filters.slot, picker.filters.source = nil, nil
-        picker.filters.armor = "CLOTH"
-        picker.filters.class = nil
-        picker:RefreshItems()
-        ok = #picker.shownItems > 0
-        for _, e in ipairs(picker.shownItems) do ok = ok and e.data.armor == "CLOTH" end
-        check(ok, "the armour filter")
-        picker.filters.armor, picker.filters.class = nil, "WARRIOR"
-        picker.filters.search = "item " .. BLUE -- the mock client names every item "Item <id>"
-        picker:RefreshItems()
-        check(#picker.shownItems == 1 and listed(BLUE), "the name search narrows the list: " .. tostring(#picker.shownItems))
-        picker.filters.search = ""
-        HL:AddGoal(BLUE)
-        picker:RefreshItems()
-        check(not listed(BLUE), "a goal is not offered again")
-        HL:RemoveGoal(BLUE)
-        picker:Hide()
 
         -- A vendor scan overrides a generated cost and marks the item stocked.
         MerchantFrame:Show()
@@ -1374,10 +1236,6 @@ local function run()
         check(out:find("no pace to plan with", 1, true), "/honorlog rank: says there is no pace")
         HL.db.settings.showRankBar = true
         Rank:Refresh()
-        rui.panel:Update(Rank:GetInfo())
-        local detail = rui.panel.rows[6].detail:GetText()
-        check(detail:find("no estimate", 1, true) and not detail:find("~0", 1, true), "Rank tab row: plain sentence: " .. tostring(detail))
-        check(rui.panel.lines[4]:GetText():find("no pace to plan with", 1, true), "Rank tab summary says there is no pace")
         -- Goals: a rank-gated item with the 0 pace has a limit and no date, with nothing erroring.
         local rankItem
         for id in pairs(HL.GearDB) do
@@ -1412,13 +1270,6 @@ local function run()
         setHistory(zl)
         setRank(4, 300, 6, 3, 5)
         Rank:Refresh()
-        rui.panel:Update(Rank:GetInfo())
-        check(rui.panel.extraRows[1].name:GetText() == "Alterac Valley" and rui.panel.extraRows[1].detail:GetText() == "Gave 0 rank points in 3 of 3 games.", "Rank tab: one line per zero-point battleground")
-        check(rui.panel.extraHeader:GetText() == "Points per result (measured games)", "Rank tab: points per result header")
-        check(rui.panel.extraRows[3].name:GetText() == "Alterac Valley" or rui.panel.extraRows[2].name:GetText() == "Alterac Valley", "Rank tab: a points-per-result row for AV")
-        check(rui.panel.extraRows[3].detail:GetText() == "per win 100, per loss 0" or rui.panel.extraRows[2].detail:GetText() == "per win 100, per loss 0", "Rank tab: AV measured 100 per win and 0 per loss")
-        check(rui.panel.extraRows[4].detail:GetText() == "per win 62, per loss -" and rui.panel.extraRows[4].tag:GetText() == "4 games", "Rank tab: WSG row")
-        check(rui.panel.content:GetHeight() == (Rank.MAX_RANK + 4) * (HL.Layout.RANK_ROW_HEIGHT + 2), "the scroll area grows to hold the extra rows: " .. rui.panel.content:GetHeight())
         -- The end-of-game line: once per battleground per login.
         local avGames = {}
         for _ = 1, 2 do avGames[#avGames + 1] = rec("AV", "loss", 0, "zero") end
@@ -1450,9 +1301,7 @@ local function run()
         local gateSentence = "Rank 4 needs level 40. Players report this; Blizzard hasn't confirmed it."
         check(Rank:GateText(info.gate) == gateSentence, "gate sentence")
         Rank:Refresh()
-        check(rui.bar.text:GetText():find("Rank 4 needs level 40", 1, true), "rank bar says the gate: " .. tostring(rui.bar.text:GetText()))
-        rui.panel:Update(Rank:GetInfo())
-        check(rui.panel.lines[4]:GetText() == gateSentence, "Rank tab summary says the gate sentence")
+        check(HL.Tracker.rankRow.note:GetText():find("Rank 4 needs level 40", 1, true), "rank bar says the gate: " .. tostring(HL.Tracker.rankRow.note:GetText()))
         tip2 = { lines = {} }
         function tip2:AddLine(t) self.lines[#self.lines + 1] = t end
         function tip2:AddDoubleLine(l, r) self.lines[#self.lines + 1] = l .. " " .. r end
@@ -1471,8 +1320,6 @@ local function run()
         before = #printed
         slash("rank 6")
         check(table.concat(printed, "\n", before + 1):find("after level 40", 1, true), "/honorlog rank 6: after level 40")
-        rui.panel:Update(Rank:GetInfo())
-        check(rui.panel.rows[6].detail:GetText():find("after level 40", 1, true) and rui.panel.rows[6].tag:GetText() == "level", "Rank tab row: after level 40")
         tip2 = { lines = {} }
         function tip2:AddLine(t) self.lines[#self.lines + 1] = t end
         function tip2:AddDoubleLine(l, r) self.lines[#self.lines + 1] = l .. " " .. r end
@@ -1485,7 +1332,7 @@ local function run()
         info = Rank:GetInfo()
         check(info.gate and info.gate.blocking == false, "the gate applies but the weekly cap (rank 3) is the limit, so it is not blocking")
         Rank:Refresh()
-        check(not rui.bar.text:GetText():find("needs level", 1, true), "bar does not blame the level while the cap is the limit")
+        check(not HL.Tracker.rankRow.note:GetText():find("needs level", 1, true), "bar does not blame the level while the cap is the limit")
         setRank(3, 100, 0, 3, 0)
         check(Rank:GetInfo().gate.blocking == true, "no cap named: blocking")
         setRank(2, 100, 6, 3, 5)
@@ -1524,17 +1371,17 @@ local function run()
         for _, f in ipairs(mock.frames) do if f.__events.PLAYER_LEVEL_UP then registered = true end end
         check(registered, "HonorLog registers PLAYER_LEVEL_UP")
         Rank:Refresh()
-        check(rui.bar.text:GetText():find("needs level 40", 1, true) or rui.bar.text:GetText():find("Rank 4 needs level 40", 1, true), "before the level-up the bar shows the gate")
+        check(HL.Tracker.rankRow.note:GetText():find("needs level 40", 1, true) or HL.Tracker.rankRow.note:GetText():find("Rank 4 needs level 40", 1, true), "before the level-up the bar shows the gate")
         mock.deferTimers, mock.timers = true, {}
         mock.level = 40
         mock.fireEvent("PLAYER_LEVEL_UP", 40)
-        check(not rui.bar.text:GetText():find("needs level", 1, true), "after the level-up the bar no longer shows the gate")
+        check(not HL.Tracker.rankRow.note:GetText():find("needs level", 1, true), "after the level-up the bar no longer shows the gate")
         mock.level = 35
         mock.fireEvent("PLAYER_LEVEL_UP", 40) -- the client still says 35
-        check(not rui.bar.text:GetText():find("needs level", 1, true), "the level in the event wins while the client catches up")
+        check(not HL.Tracker.rankRow.note:GetText():find("needs level", 1, true), "the level in the event wins while the client catches up")
         mock.flushTimers()
         mock.deferTimers = false
-        check(rui.bar.text:GetText():find("needs level", 1, true), "a second read from the client settles on its own level")
+        check(HL.Tracker.rankRow.note:GetText():find("needs level", 1, true), "a second read from the client settles on its own level")
         mock.level = 60
         Rank:Refresh()
 
@@ -1573,7 +1420,7 @@ local function run()
     ----------------------------------------------------------------------
     do
         local GearDB = HL.GearDB
-        local goalsPanel, savedStats
+        local savedStats
         local function setRankR(...) setRank(...) Rank:Refresh() end
         local saved = {
             history = char.history, level = mock.level, faction = mock.faction, money = mock.money, bag = mock.bagItems,
@@ -1646,23 +1493,11 @@ local function run()
 
         -- The card: requirement line, status line, tooltip.
         HL:AddGoal(BLUE)
-        HL:SetExpanded(true)
-        HL:SwitchTab("goals")
-        goalsPanel = HL.mainFrame.goalsPanel
-        HL:UpdateGoalsPanel()
-        local card = goalsPanel.goalCards[1]
-        check(card.currencyLine:GetText():find("Level 35 / 55", 1, true), "card requirement line: Level 35 / 55: " .. tostring(card.currencyLine:GetText()))
-        check(card.statusLine:GetText():find("Needs level 55", 1, true), "card status: Needs level 55: " .. tostring(card.statusLine:GetText()))
-        check(card.statusLine:GetText():find("also needs 800 honor, 10 AV marks", 1, true), "card status: what else is missing")
         tipLines = {}
-        card:GetScript("OnEnter")(card)
-        check(tipHas("  Level 55"), "card tooltip: Level 55 in the missing list")
         local before = #printed
         slash("goal list")
         check(table.concat(printed, "\n", before + 1):find("Level 55", 1, true), "/honorlog goal list names Level 55")
         mock.level = 60
-        HL:UpdateGoalsPanel()
-        check(not card.currencyLine:GetText():find("Level", 1, true) and not card.statusLine:GetText():find("Needs level", 1, true), "a met level is not shown")
 
         -- Rank text: the level gate and the zero-point pace no longer read "not reachable this season".
         HL:RemoveGoal(BLUE)
@@ -1670,11 +1505,6 @@ local function run()
         mock.level = 35
         setRankR(3, 100, 6, 3, 5)
         char.history = {}
-        HL:UpdateGoalsPanel()
-        local rankCard = goalsPanel.goalCards[1]
-        check(rankCard.statusLine:GetText():find("after level 40", 1, true) and not rankCard.statusLine:GetText():find("not reachable", 1, true),
-            "rank goal under the level gate: after level 40: " .. tostring(rankCard.statusLine:GetText()))
-        check(rankCard.statusLine:GetText():find("Needs level 55", 1, true), "the item's own level shows first")
         HL:RemoveGoal(RANK4)
         local rankItem
         for id in pairs(GearDB) do
@@ -1693,9 +1523,6 @@ local function run()
         for i = 1, 6 do zeros[i] = { bgType = "WSG", result = "win", win = true, rankPoints = 0, rankState = "zero", timestamp = time() - i * 3600 } end
         char.history = zeros
         HL:AddGoal(rankItem)
-        HL:UpdateGoalsPanel()
-        local zeroText = goalsPanel.goalCards[1].statusLine:GetText()
-        check(zeroText:find("no estimate", 1, true) and not zeroText:find("not reachable", 1, true), "rank goal at a zero pace: no estimate, not 'not reachable': " .. tostring(zeroText))
         HL:RemoveGoal(rankItem)
         check(type(HL.RANK_TAG_COLORS.level) == "table" and type(HL.RANK_TAG_COLORS.nopoints) == "table", "level and nopoints have tag colours")
         measuredGames(30, 20, 120, 30)
@@ -1730,8 +1557,6 @@ local function run()
         check(gp.rep.remainingRep == 12000 + 21000 - 4200, "rep row: remaining across the standings in between: " .. tostring(gp.rep.remainingRep))
         check(gp.rep.perGame == nil and gp.rep.games == nil, "rep row: no measured rate yet")
         HL:AddGoal(AB_PAULDRONS)
-        HL:UpdateGoalsPanel()
-        check(goalsPanel.goalCards[1].currencyLine:GetText():find("Honored 4,200 / 12,000", 1, true), "card: Honored 4,200 / 12,000: " .. tostring(goalsPanel.goalCards[1].currencyLine:GetText()))
         HL:RemoveGoal(AB_PAULDRONS)
         check(HL:ReputationRemaining(4, 0, 5) == 3000 and HL:ReputationRemaining(5, 1000, 6) == 5000 and HL:ReputationRemaining(6, 0, 6) == 0
             and HL:ReputationRemaining(4, 0, 8) == 3000 + 6000 + 12000 + 21000, "standard spans: Neutral 3,000, Friendly 6,000, Honored 12,000, Revered 21,000")
@@ -1745,8 +1570,6 @@ local function run()
         check(gp.readyDate == nil and gp.readyLimitedBy == "norep" and not gp.isComplete, "a reputation-only item with no rate: no date, limited by norep")
         check(gp.readyText == "Play Alterac Valley once to measure reputation", "the norep text names the battleground: " .. tostring(gp.readyText))
         HL:AddGoal(TABARD)
-        HL:UpdateGoalsPanel()
-        check(goalsPanel.goalCards[1].statusLine:GetText():find("Play Alterac Valley once to measure reputation", 1, true), "card status says to play a game")
         before = #printed
         slash("goal list")
         check(table.concat(printed, "\n", before + 1):find("Play Alterac Valley once", 1, true), "/honorlog goal list says it too")
@@ -1778,11 +1601,7 @@ local function run()
         mock.reputation[730] = 4
         mock.repAmounts[730] = { current = 1200, floor = 0, ceiling = 3000 }
         tipLines = {}
-        HL:UpdateGoalsPanel()
-        goalsPanel.goalCards[1]:GetScript("OnEnter")(goalsPanel.goalCards[1])
-        check(tipHas("1,800 reputation to go") and tipHas("about 10 games at 190 reputation a game"), "card tooltip: reputation to go and games")
         mock.repSecret[730] = true
-        HL:UpdateGoalsPanel()
         gp = HL:GetGoalProgress(TABARD)
         check(gp.rep.known == false and #gp.unverified == 1 and gp.readyLimitedBy ~= "norep", "a secret reputation reads as unknown and does not break the goal")
         mock.repSecret[730] = nil
@@ -1911,26 +1730,9 @@ local function run()
         check(HL:GetGearItem(TABARD).unconfirmed == true and HL:GetGearItem(AB_GIRDLE).unconfirmed == true, "…and unconfirmed")
         check(not HL:IsGearAvailable(MULTI_REP) and HL:GetGearItem(MULTI_REP).unconfirmed == nil, "other legacy items stay hidden until scanned")
         check(HL:GetGearItem(BLUE).unconfirmed == nil, "a current item is not unconfirmed")
-        HL:ShowGoalPicker()
-        local picker = _G.HonorLogGoalPicker
-        picker.filters.class = nil
-        picker:RefreshItems()
-        local function pickerRow(id)
-            for i, e in ipairs(picker.shownItems) do if e.itemID == id then return picker.itemRows[i] end end
-        end
-        local trow = pickerRow(TABARD)
-        check(trow and trow.slotText:GetText():find("price unconfirmed", 1, true) and not trow.slotText:GetText():find("unverified", 1, true), "picker row says price unconfirmed: " .. tostring(trow and trow.slotText:GetText()))
-        check(pickerRow(MULTI_REP) == nil, "the picker still hides other legacy items")
         HonorLogDB.scannedGear[TABARD] = { honor = 0, marks = {}, gold = 10000, seen = 1, npc = "t" }
-        picker:RefreshItems()
-        check(HL:GetGearItem(TABARD).unconfirmed == nil and pickerRow(TABARD).slotText:GetText():find("scanned", 1, true), "a scan clears unconfirmed")
+        check(HL:GetGearItem(TABARD).unconfirmed == nil, "a scan clears unconfirmed")
         HonorLogDB.scannedGear = {}
-        HL:AddGoal(TABARD)
-        HL:UpdateGoalsPanel()
-        tipLines = {}
-        goalsPanel.goalCards[1]:GetScript("OnEnter")(goalsPanel.goalCards[1])
-        check(tipHas("Price unconfirmed"), "goal card tooltip says the price is unconfirmed")
-        HL:RemoveGoal(TABARD)
 
         -- 4. Vendors ------------------------------------------------------------
         check(type(HL.VENDORS) == "table" and #HL.VENDORS == 14, "Data/Vendors.lua: 14 vendors")
@@ -2223,35 +2025,6 @@ local function run()
         check(HL:ClearMapPins("nothing") == 0, "clearing an unknown key removes nothing")
         mock.worldMap.mapID, mock.map = 1, { id = 1453, x = 0.744, y = 0.675 }
 
-        -- Tooltips and Alt+Click on a goal card and a picker row.
-        HL:AddGoal(BLUE)
-        HL:UpdateGoalsPanel()
-        card = goalsPanel.goalCards[1]
-        tipLines = {}
-        card:GetScript("OnEnter")(card)
-        check(tipHas("Sold by Captain Dirgehammer, Champions' Hall, Stormwind City") and tipHas("Alt+Click to show the vendor on the map"), "goal card tooltip: sold by, and the Alt+Click hint")
-        card:GetScript("OnMouseUp")(card, "LeftButton")
-        check(MP:Count() == 0, "a plain click on a card marks nothing")
-        mock.alt = true
-        card:GetScript("OnMouseUp")(card, "LeftButton")
-        check(MP:Count() == 1 and MP:GetPin(12777), "Alt+Click on a goal card marks the vendor on the map")
-        HL:ClearMapPins()
-        mock.alt = false
-        HL:RemoveGoal(BLUE)
-        picker.filters.class = "WARRIOR"
-        picker:RefreshItems()
-        local prow = pickerRow(BLUE)
-        check(prow ~= nil, "the picker lists the helm again")
-        tipLines = {}
-        prow:GetScript("OnEnter")(prow)
-        check(tipHas("Sold by Captain Dirgehammer, Champions' Hall, Stormwind City") and tipHas("Alt+Click to show the vendor on the map"), "picker row tooltip: sold by, and the Alt+Click hint")
-        mock.alt = true
-        prow:GetScript("OnMouseUp")(prow, "LeftButton")
-        check(MP:Count() == 1 and MP:GetPin(12777), "Alt+Click on a picker row marks the vendor on the map")
-        HL:ClearMapPins()
-        mock.alt = false
-        picker:Hide()
-
         -- /honorlog vendor
         HL:AddGoal(EPIC)
         before = #printed
@@ -2350,8 +2123,6 @@ local function run()
         local adviceOut = table.concat(printed, "\n", before + 1)
         check(adviceOut:find("nothing on your list can be bought", 1, true) and adviceOut:find("You could buy right now:", 1, true)
             and adviceOut:find(advice.buyable[1].name, 1, true), "/honorlog goal advice prints the sentence and the buyable items")
-        HL:UpdateGoalsPanel()
-        check(goalsPanel.adviceBar:IsShown() and goalsPanel.adviceBar.text:GetText():find("nothing on your list can be bought", 1, true), "the goals header shows the sentence")
         HL:RemoveGoal(EPIC)
 
         -- 6. Bug fixes ------------------------------------------------------------
@@ -2405,53 +2176,6 @@ local function run()
         mock.pickDropdown(optionsDropdown, "CSV (spreadsheet)")
         check(HL.db.settings.exportFormat == "csv", "the Options dropdown writes the setting")
         HL.db.settings.exportFormat = "text"
-
-        -- Gear picker: the dropdowns drive the filters the list reads.
-        HL:ShowGoalPicker()
-        picker = _G.HonorLogGoalPicker
-        picker.filters.class = nil
-        picker:RefreshItems()
-        local function allMatch(pred)
-            if #picker.shownItems == 0 then return false end
-            for _, e in ipairs(picker.shownItems) do if not pred(e.data) then return false end end
-            return true
-        end
-        mock.pickDropdown(_G.HonorLogSlotDropdown, "Head")
-        check(picker.filters.slot == "HEAD" and allMatch(function(d) return d.slot == "HEAD" end), "slot dropdown: Head filters the list")
-        mock.pickDropdown(_G.HonorLogSourceDropdown, "Honor")
-        check(picker.filters.source == "HONOR" and allMatch(function(d) return d.slot == "HEAD" and d.source == "HONOR" end), "source dropdown: Honor filters the list")
-        mock.pickDropdown(_G.HonorLogSlotDropdown, "All Slots")
-        check(picker.filters.slot == nil and allMatch(function(d) return d.source == "HONOR" end) and #picker.shownItems > 0, "All Slots clears the slot filter")
-        mock.pickDropdown(_G.HonorLogSourceDropdown, "All Sources")
-        mock.pickDropdown(_G.HonorLogClassDropdown, "Mage")
-        check(picker.filters.class == "MAGE" and allMatch(function(d) return d.class == nil or d.class == "MAGE" end), "class dropdown: Mage filters the list")
-        local mageCount = #picker.shownItems
-        mock.pickDropdown(_G.HonorLogClassDropdown, "Any class")
-        check(picker.filters.class == nil and #picker.shownItems > mageCount, "Any class clears the class filter")
-        mock.pickDropdown(_G.HonorLogArmorDropdown, "Cloth")
-        check(picker.filters.armor == "CLOTH" and allMatch(function(d) return d.armor == "CLOTH" end), "armor dropdown: Cloth filters the list")
-        mock.pickDropdown(_G.HonorLogArmorDropdown, "Any armor")
-        check(picker.filters.armor == nil and picker.filters.filterSlot == nil and picker.filters.filterClass == nil, "no stray filter keys")
-        picker:Hide()
-
-        -- Header drag respects "Lock Frame Position"; the dead timer is gone.
-        local main = HL.mainFrame
-        local moves = 0
-        main.StartMoving = function() moves = moves + 1 end
-        HL.db.settings.frameLocked = true
-        main.header:GetScript("OnDragStart")(main.header)
-        check(moves == 0, "a locked frame does not move from its header")
-        HL.db.settings.framePoint = nil
-        main.header:GetScript("OnDragStop")(main.header)
-        check(HL.db.settings.framePoint == nil, "…and a stop without a start saves nothing")
-        HL.db.settings.frameLocked = false
-        main.header:GetScript("OnDragStart")(main.header)
-        check(moves == 1, "an unlocked frame moves from its header")
-        main.header:GetScript("OnDragStop")(main.header)
-        check(HL.db.settings.framePoint ~= nil, "…and saves its position")
-        main.StartMoving = nil
-        local mf = io.open(ROOT .. "/UI/MainFrame.lua"):read("*a")
-        check(not mf:find("self.currentTab", 1, true) and not mf:find("UpdateFrameLayout", 1, true), "the dead timer and the undefined UpdateFrameLayout call are gone")
 
         -- 7. Probe ------------------------------------------------------------------
         slash("probe on")
@@ -2620,8 +2344,6 @@ local function run()
         HL.db.char.battlegrounds = savedStats
         char.gateDisproved = nil
         GameTooltip.AddLine = realAddLine
-        HL:SwitchTab("stats")
-        HL:SetExpanded(false)
         char.history, mock.level, mock.faction, mock.money, mock.bagItems = saved.history, saved.level, saved.faction, saved.money, saved.bag
         mock.currencies[1792].quantity, mock.currencies[1792].maxQuantity, mock.rank = saved.honor, saved.cap, saved.rank
         mock.rankWindow.cap, mock.rankWindow.week, mock.rankWindow.prevCap = saved.window.cap, saved.window.week, saved.window.prevCap
@@ -2702,7 +2424,7 @@ local function run()
     check(has(csv, "Name,Class,Kills,Deaths,Last Seen"), "csv export: opponents header")
     slash("history")
     slash("stats")
-    HL:UpdateMainFrame()
+    HL.Tracker:Update()
     mock.deferTimers = false
 
     ----------------------------------------------------------------------
@@ -3642,7 +3364,7 @@ local function run()
             check(Window:IsShown(), "window opens from " .. what)
             Window:Hide()
         end
-        local mini = HL.mainFrame
+        local mini = HL.Tracker.frame
         local miniBefore = mini:IsShown()
         expectOpen("the bare slash command", function() SlashCmdList.HONORLOG("") end)
         check(_G.HonorLogWindow == Window.frame and Window.frame:GetName() == "HonorLogWindow", "window: the frame is HonorLogWindow")
@@ -3666,46 +3388,12 @@ local function run()
         expectOpen("the addon menu function", function() _G.HonorLog_OnAddonCompartmentClick("HonorLog", "LeftButton") end)
         expectOpen("the broker left click", function() HL.ldb.OnClick(nil, "LeftButton") end)
         expectOpen("the small frame's menu", function()
-            HL:ShowContextMenu()
-            mock.pickDropdown(_G.HonorLogContextMenu, "Open HonorLog")
+            HL.Tracker:ShowMenu()
+            mock.pickDropdown(_G.HonorLogTrackerMenu, "Open HonorLog")
         end)
 
-        -- The small tracker's way back: a player closed it with its button and found no way to reopen it.
-        do
-            local wasShown = mini:IsShown()
-            HL:SetMainFrameShown(true)
-            local before = #printed
-            mini.closeButton:GetScript("OnClick")(mini.closeButton)
-            check(not mini:IsShown() and HL.db.settings.frameVisible == false, "tracker: its close button hides it and the setting remembers")
-            local said = table.concat(printed, "\n", before + 1)
-            check(said:find("/honorlog mini", 1, true) and said:find("right-click menu", 1, true) and said:find("options", 1, true),
-                "tracker: closing it says in chat every way to bring it back")
-
-            HL:ShowContextMenu()
-            check(mock.pickDropdown(_G.HonorLogContextMenu, "Show small tracker") and mini:IsShown() and HL.db.settings.frameVisible == true,
-                "tracker: the minimap button's menu brings it back")
-            before = #printed
-            HL:ShowContextMenu()
-            mock.pickDropdown(_G.HonorLogContextMenu, "Hide small tracker")
-            check(not mini:IsShown() and HL.db.settings.frameVisible == false, "tracker: the same entry hides it")
-            check(#printed == before, "tracker: hiding it from the menu prints nothing")
-
-            local box = HL.optionsPanel.trackerCheck
-            local boxState
-            box.SetChecked = function(_, v) boxState = v end
-            HL.optionsPanel:GetScript("OnShow")(HL.optionsPanel)
-            check(boxState == false, "tracker: the options box shows the setting each time the panel opens")
-            box.GetChecked = function() return true end
-            box:GetScript("OnClick")(box)
-            check(mini:IsShown() and HL.db.settings.frameVisible == true, "tracker: ticking the options box shows it")
-            box.GetChecked = function() return false end
-            box:GetScript("OnClick")(box)
-            check(not mini:IsShown() and HL.db.settings.frameVisible == false, "tracker: clearing the options box hides it")
-
-            SlashCmdList.HONORLOG("mini")
-            check(mini:IsShown() and HL.db.settings.frameVisible == true, "tracker: /honorlog mini still brings it back")
-            HL:SetMainFrameShown(wasShown)
-        end
+        -- The small tracker: Tests/spec_tracker.lua
+        dofile(ROOT .. "/Tests/spec_tracker.lua")({ check = check, HL = HL, mock = mock, ROOT = ROOT, printed = printed, slash = slash })
         check(_G.BINDING_HEADER_HONORLOG == "HonorLog" and _G.BINDING_NAME_HONORLOG_TOGGLE == "Open or close HonorLog", "binding names are set")
         local bindings = io.open(ROOT .. "/Bindings.xml"):read("*a")
         check(bindings:find('name="HONORLOG_TOGGLE"', 1, true) and bindings:find('header="HONORLOG"', 1, true)
@@ -3744,6 +3432,8 @@ local function run()
         check(HL.Window.leftText:GetParent() == HL.Window.frame.honorLogDrag and HL.Window.rightText:GetParent() == HL.Window.frame.honorLogDrag, "window: the title bar texts sit on the drag strip, above the frame art")
         local tocText = io.open(ROOT .. "/HonorLog.toc"):read("*a")
         check(tocText:find("## AddonCompartmentFunc: HonorLog_OnAddonCompartmentClick", 1, true) and tocText:find("## IconTexture: ", 1, true), "toc names the addon menu function and icon")
+        mini = HL.Tracker.frame -- the tracker spec rebuilt it
+        miniBefore = mini:IsShown()
         SlashCmdList.HONORLOG("mini")
         check(mini:IsShown() ~= miniBefore and not Window:IsShown(), "/honorlog mini toggles the small frame, not the window")
         SlashCmdList.HONORLOG("mini")
@@ -3830,7 +3520,7 @@ local function run()
         for i = #mock.frames, 1, -1 do mock.frames[i] = nil end
         mock.timers = {}
         LibStub.libs, LibStub.minors = {}, {}
-        _G.HonorLogWindow, _G.HonorLogContextMenu = nil, nil
+        _G.HonorLogWindow, _G.HonorLogTrackerMenu = nil, nil
         for i = #UISpecialFrames, 1, -1 do UISpecialFrames[i] = nil end
         HL = loadAddon()
         mock.fireEvent("ADDON_LOADED", "HonorLog")
@@ -10308,18 +9998,18 @@ local function run()
             local function entry(text)
                 local list = {}
                 mock.ddCollect = list
-                _G.HonorLogContextMenu.__ddInit(_G.HonorLogContextMenu, 2, "RESET_STATS")
+                _G.HonorLogTrackerMenu.__ddInit(_G.HonorLogTrackerMenu, 2, "RESET_STATS")
                 mock.ddCollect = nil
                 for _, info in ipairs(list) do if info.text == text then return info end end
                 error("no menu entry " .. text)
             end
-            HL:ShowContextMenu()
+            HL.Tracker:ShowMenu()
             c.history = {}
             HL.Weeks:Current()
             check(#c.worldLog == 1 and #c.weeks >= 1, "resets: the menu test starts with a log and weeks")
-            entry("Account Stats").func()
+            entry("Account stats").func()
             check(#c.worldLog == 1 and #c.weeks >= 1, "resets: the menu's account entry leaves both")
-            entry("Character Stats").func()
+            entry("Character stats").func()
             check(#c.worldLog == 0 and #c.weeks == 0 and c.weeksFilled == true, "resets: the menu's character entry empties the log and the weeks")
             c.history = { { timestamp = T0 - 10 * DAY, bgType = "AB", result = "win", honor = 100, marks = 1 } }
             fresh = HL.Weeks:Current()
@@ -10585,12 +10275,12 @@ local function run()
             local function entry(text)
                 local list = {}
                 mock.ddCollect = list
-                _G.HonorLogContextMenu.__ddInit(_G.HonorLogContextMenu, 2, "RESET_STATS")
+                _G.HonorLogTrackerMenu.__ddInit(_G.HonorLogTrackerMenu, 2, "RESET_STATS")
                 mock.ddCollect = nil
                 for _, info in ipairs(list) do if info.text == text then return info end end
                 error("no menu entry " .. text)
             end
-            HL:ShowContextMenu()
+            HL.Tracker:ShowMenu()
             local function seed() c.met = { alice = { with = 1, withWins = 1, against = 0, againstWins = 0, kbBest = 0, last = 1 } } end
             seed()
             SlashCmdList.HONORLOG("reset account")
@@ -10598,9 +10288,9 @@ local function run()
             SlashCmdList.HONORLOG("reset character")
             check(Met:GetCount() == 0 and type(c.met) == "table", "resets: /honorlog reset character empties them")
             seed()
-            entry("Account Stats").func()
+            entry("Account stats").func()
             check(Met:GetCount() == 1, "resets: the menu's account entry leaves them")
-            entry("Character Stats").func()
+            entry("Character stats").func()
             check(Met:GetCount() == 0, "resets: the menu's character entry empties them")
             local db = HL.db
             HL.db = nil

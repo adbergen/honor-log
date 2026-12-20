@@ -175,11 +175,7 @@ function HonorLog:ADDON_LOADED(addon)
     end
 
     -- Initialize UI with error boundaries
-    local uiOK = SafeInit("MainFrame", function() self:InitializeMainFrame() end)
-    if uiOK then
-        SafeInit("GoalsUI", function() self:InitializeGoalsUI() end)
-        SafeInit("RankUI", function() self:InitializeRankUI() end)
-    end
+    SafeInit("Tracker", function() self.Tracker:Init() end)
     SafeInit("Options", function() self:InitializeOptions() end)
     SafeInit("LDB", function() self:InitializeLDB() end)
     SafeInit("Probe", function() if self.Probe then self.Probe:Init() end end)
@@ -335,10 +331,7 @@ function HonorLog:PLAYER_ENTERING_WORLD()
     -- Delayed scan for acquired goal items (bags may not be ready immediately)
     C_Timer.After(2, function()
         if HonorLog.ScanGoalsForAcquiredItems then
-            local acquired = HonorLog:ScanGoalsForAcquiredItems()
-            if acquired > 0 then
-                HonorLog:UpdateGoalsPanel()
-            end
+            HonorLog:ScanGoalsForAcquiredItems() -- fires HonorLog_GoalAcquired, which the window listens to
         end
     end)
 end
@@ -430,7 +423,7 @@ function HonorLog:OnBattlegroundEnter(bgType, mapID, name)
     lastHK = call(GetPVPSessionStats) -- kills inside the battleground are not world kills
     if not num(lastHK) then lastHK = nil end
 
-    if self.UpdateMainFrame then self:UpdateMainFrame() end
+    if self.Tracker then self.Tracker:Update() end
     dbg("BG entry:", bgType, "snapshot honor", tostring(match.snapshot.honor))
     SaveBGState()
 end
@@ -445,7 +438,7 @@ function HonorLog:OnBattlegroundLeave()
     lastHK = call(GetPVPSessionStats)
     if not num(lastHK) then lastHK = nil end
     SaveBGState()
-    if self.UpdateMainFrame then self:UpdateMainFrame() end
+    if self.Tracker then self.Tracker:Update() end
 end
 
 function HonorLog:PVP_MATCH_ACTIVE()
@@ -873,13 +866,7 @@ function HonorLog:CURRENCY_DISPLAY_UPDATE(currencyType, quantity, quantityChange
         self:RefreshRank()
     end
 
-    -- Update goals panel when currency changes (honor, marks)
-    if self.mainFrame and self.mainFrame:IsShown() then
-        if self.mainFrame.goalsPanel and self.mainFrame.goalsPanel:IsShown() then
-            self:UpdateGoalsPanel()
-        end
-        self:UpdateMainFrame()
-    end
+    if self.Tracker then self.Tracker:Update() end
 end
 
 -- Marks arrive as items: recompute this game's deltas once the bags settle.
@@ -900,11 +887,7 @@ function HonorLog:BAG_UPDATE()
     C_Timer.After(0.5, function()
         bagUpdatePending = false
         -- Scan goals for items now in inventory
-        local acquired = HonorLog:ScanGoalsForAcquiredItems()
-        if acquired > 0 then
-            -- Refresh the goals panel if visible
-            HonorLog:UpdateGoalsPanel()
-        end
+        HonorLog:ScanGoalsForAcquiredItems() -- fires HonorLog_GoalAcquired, which the window listens to
     end)
 end
 
@@ -1219,9 +1202,9 @@ function HonorLog:HandleSlashCommand(msg)
     cmd = cmd:lower()
 
     if cmd == "" or cmd == "toggle" then
-        if self.Window then self.Window:Toggle() else self:ToggleMainFrame() end
+        if self.Window then self.Window:Toggle() else self.Tracker:Toggle() end
     elseif cmd == "mini" then
-        self:ToggleMainFrame()
+        self.Tracker:Toggle()
     elseif cmd == "stats" then
         self:PrintStats(arg)
     elseif cmd == "rank" then
@@ -1244,9 +1227,7 @@ function HonorLog:HandleSlashCommand(msg)
             if self.Weeks then self.Weeks:Reset() end
             if self.Met then self.Met:Reset() end
             self:ResetSession()
-            if self.UpdateMainFrame then
-                self:UpdateMainFrame()
-            end
+            if self.Tracker then self.Tracker:Update() end
             sayf("Character stats reset.")
         elseif resetType == "account" then
             -- Reset account-wide battleground stats
@@ -1256,9 +1237,7 @@ function HonorLog:HandleSlashCommand(msg)
             -- Also reset World PvP stats
             self.db.global.worldPvP = self.NewWorldStats()
             self.db.global.history = {}
-            if self.UpdateMainFrame then
-                self:UpdateMainFrame()
-            end
+            if self.Tracker then self.Tracker:Update() end
             sayf("Account stats reset.")
         else
             sayf("Usage: /honorlog reset [today|character|account]")
@@ -1286,9 +1265,7 @@ function HonorLog:HandleSlashCommand(msg)
         else
             sayf("Usage: /honorlog view [character|account]")
         end
-        if self.UpdateMainFrame then
-            self:UpdateMainFrame()
-        end
+        if self.Tracker then self.Tracker:Update() end
     elseif cmd == "minimap" then
         self:ToggleMinimapButton()
         local shown = self:IsMinimapButtonShown()
@@ -1355,11 +1332,8 @@ function HonorLog:HandleSlashCommand(msg)
         subCmd = (subCmd or ""):lower()
 
         if subCmd == "" or subCmd == "show" then
-            -- Switch to goals tab
-            self:SwitchTab("goals")
-            if not self.mainFrame:IsShown() then
-                self:ToggleMainFrame()
-            end
+            -- The goals live on the Gear goals screen of the window
+            if self.Window then self.Window:Show("gear") end
         elseif subCmd == "add" then
             -- Add goal by item link or ID
             local itemID = nil
@@ -1416,11 +1390,11 @@ function HonorLog:HandleSlashCommand(msg)
             -- Clear all goals
             self.db.char.goals.items = {}
             sayf("All goals cleared.")
-            self:UpdateGoalsPanel()
+            self:OnDataUpdated()
         elseif subCmd == "vendor" then
             self:ShowVendorForArg(subArg)
         elseif subCmd == "picker" then
-            self:ShowGoalPicker()
+            if self.Window then self.Window:Show("gear") end
         elseif subCmd == "advice" then
             local advice = self:GetHonorCapAdvice()
             if advice then
@@ -1544,13 +1518,10 @@ function HonorLog:HandleSlashCommand(msg)
     elseif cmd == "resize" then
         local subCmd = arg:lower()
         if subCmd == "reset" or subCmd == "" then
-            self:ResetFrameSize()
+            self.Tracker:ResetSize()
         elseif subCmd == "toggle" then
-            self.db.settings.frameResizable = not self.db.settings.frameResizable
+            self.Tracker:SetResizable(not self.db.settings.frameResizable)
             HonorLog:Say(self.db.settings.frameResizable and L["Frame resizing is on."] or L["Frame resizing is off."])
-            if self.mainFrame and self.mainFrame.UpdateResizeGrip then
-                self.mainFrame:UpdateResizeGrip()
-            end
         else
             sayf("Resize commands:")
             print(string.format(HELP_LINE, "/honorlog resize", L["Reset the frame to its default size"]))
@@ -1746,9 +1717,7 @@ end
 
 -- Callback for data updates
 function HonorLog:OnDataUpdated()
-    if self.UpdateMainFrame then
-        self:UpdateMainFrame()
-    end
+    if self.Tracker then self.Tracker:Update() end
     if self.UpdateLDB then
         self:UpdateLDB()
     end
@@ -1772,10 +1741,10 @@ function HonorLog:InitializeLDB()
                 elseif self.Window then
                     self.Window:Toggle()
                 else
-                    self:ToggleMainFrame()
+                    self.Tracker:Toggle()
                 end
             elseif button == "RightButton" then
-                self:ShowContextMenu()
+                self.Tracker:ShowMenu()
             elseif button == "MiddleButton" then
                 self:ShowExportFrame()
             end

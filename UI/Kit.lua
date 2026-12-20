@@ -26,6 +26,7 @@ HonorLog.Kit = Kit
 Kit.COLORS = {
     white = { 1, 1, 1 },
     gold = { 1, 0.82, 0 },
+    honor = { 1, 0.85, 0.25 }, -- the map pin's arrow and ring (moved here from the 1.x Theme's neutral)
     grey = { 0.66, 0.64, 0.59 },
     green = { 0.25, 0.88, 0.38 },
     red = { 1, 0.35, 0.28 },

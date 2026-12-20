@@ -798,7 +798,7 @@ function Rank:Refresh()
         self:UpdateWeekLog(info)
         self:CheckCapAlert(info)
     end
-    if HonorLog.UpdateRankUI then HonorLog:UpdateRankUI(info) end
+    if HonorLog.Tracker then HonorLog.Tracker:Update() end
     if HonorLog.UpdateLDB then HonorLog:UpdateLDB() end
     return info
 end

@@ -51,14 +51,13 @@ Model.lua
 UI\Theme.lua
 UI\MapPin.lua
 UI\Animation.lua
-UI\MainFrame.lua
-UI\GoalsPanel.lua
 UI\Options.lua
 UI\Export.lua
 UI\Kit.lua
 UI\RankPane.lua
 UI\GearVendors.lua
 UI\Window.lua
+UI\Tracker.lua
 UI\Screens\Overview.lua
 UI\Screens\RankPlan.lua
 UI\Screens\Gear.lua
