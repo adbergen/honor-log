@@ -272,8 +272,11 @@ local function CreateMainFrame()
     local closeBtn = CreateIconButton(header, "Interface\\Buttons\\UI-Panel-MinimizeButton-Up", 16)
     closeBtn:SetPoint("RIGHT", -4, 0)
     closeBtn:SetScript("OnClick", function()
-        HonorLog:ToggleMainFrame()
+        HonorLog:SetMainFrameShown(false)
+        -- A click here is the one way to lose the frame without having typed the way back, so say it.
+        HonorLog:Say(HonorLog.L["Small tracker hidden. Bring it back with /honorlog mini, the minimap button's right-click menu or the options."])
     end)
+    frame.closeButton = closeBtn
 
     -- Expand/collapse button
     local expandBtn = CreateIconButton(header, "Interface\\Buttons\\UI-PlusButton-UP", 16)
@@ -910,15 +913,20 @@ end
 --------------------------------------------------------------------------------
 -- TOGGLE FUNCTIONS
 --------------------------------------------------------------------------------
-function HonorLog:ToggleMainFrame()
-    if self.mainFrame:IsShown() then
-        self.mainFrame:Hide()
-        self.db.settings.frameVisible = false
-    else
+function HonorLog:SetMainFrameShown(show)
+    if not self.mainFrame then return end
+    self.db.settings.frameVisible = show and true or false
+    if show then
         self.mainFrame:Show()
-        self.db.settings.frameVisible = true
         self:UpdateMainFrame()
+    else
+        self.mainFrame:Hide()
     end
+end
+
+function HonorLog:ToggleMainFrame()
+    if not self.mainFrame then return end
+    self:SetMainFrameShown(not self.mainFrame:IsShown())
 end
 
 function HonorLog:ToggleExpanded()
@@ -1405,6 +1413,13 @@ local function InitializeMenu(frame, level, menuList)
         info.func = function()
             if HonorLog.Window then HonorLog.Window:Show() end
         end
+        UIDropDownMenu_AddButton(info, level)
+
+        -- The small tracker: the minimap button's menu is where a player looks once it is gone.
+        info = UIDropDownMenu_CreateInfo()
+        info.text = HonorLog.db.settings.frameVisible and HonorLog.L["Hide Small Tracker"] or HonorLog.L["Show Small Tracker"]
+        info.notCheckable = true
+        info.func = function() HonorLog:SetMainFrameShown(not HonorLog.db.settings.frameVisible) end
         UIDropDownMenu_AddButton(info, level)
 
         -- Separator

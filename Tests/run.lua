@@ -3472,6 +3472,43 @@ local function run()
             HL:ShowContextMenu()
             mock.pickDropdown(_G.HonorLogContextMenu, "Open HonorLog")
         end)
+
+        -- The small tracker's way back: a player closed it with its button and found no way to reopen it.
+        do
+            local wasShown = mini:IsShown()
+            HL:SetMainFrameShown(true)
+            local before = #printed
+            mini.closeButton:GetScript("OnClick")(mini.closeButton)
+            check(not mini:IsShown() and HL.db.settings.frameVisible == false, "tracker: its close button hides it and the setting remembers")
+            local said = table.concat(printed, "\n", before + 1)
+            check(said:find("/honorlog mini", 1, true) and said:find("right-click menu", 1, true) and said:find("options", 1, true),
+                "tracker: closing it says in chat every way to bring it back")
+
+            HL:ShowContextMenu()
+            check(mock.pickDropdown(_G.HonorLogContextMenu, "Show Small Tracker") and mini:IsShown() and HL.db.settings.frameVisible == true,
+                "tracker: the minimap button's menu brings it back")
+            before = #printed
+            HL:ShowContextMenu()
+            mock.pickDropdown(_G.HonorLogContextMenu, "Hide Small Tracker")
+            check(not mini:IsShown() and HL.db.settings.frameVisible == false, "tracker: the same entry hides it")
+            check(#printed == before, "tracker: hiding it from the menu prints nothing")
+
+            local box = HL.optionsPanel.trackerCheck
+            local boxState
+            box.SetChecked = function(_, v) boxState = v end
+            HL.optionsPanel:GetScript("OnShow")(HL.optionsPanel)
+            check(boxState == false, "tracker: the options box shows the setting each time the panel opens")
+            box.GetChecked = function() return true end
+            box:GetScript("OnClick")(box)
+            check(mini:IsShown() and HL.db.settings.frameVisible == true, "tracker: ticking the options box shows it")
+            box.GetChecked = function() return false end
+            box:GetScript("OnClick")(box)
+            check(not mini:IsShown() and HL.db.settings.frameVisible == false, "tracker: clearing the options box hides it")
+
+            SlashCmdList.HONORLOG("mini")
+            check(mini:IsShown() and HL.db.settings.frameVisible == true, "tracker: /honorlog mini still brings it back")
+            HL:SetMainFrameShown(wasShown)
+        end
         check(_G.BINDING_HEADER_HONORLOG == "HonorLog" and _G.BINDING_NAME_HONORLOG_TOGGLE == "Open or close HonorLog", "binding names are set")
         local bindings = io.open(ROOT .. "/Bindings.xml"):read("*a")
         check(bindings:find('name="HONORLOG_TOGGLE"', 1, true) and bindings:find('header="HONORLOG"', 1, true)

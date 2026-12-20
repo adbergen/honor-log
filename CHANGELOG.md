@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.0.2] - Unreleased
+
+### Fixed
+- **Getting the small tracker back.** Closing the small tracker with its button now says in chat how to
+  bring it back, and "Show Small Tracker" is in the minimap button's right-click menu and in the options
+  (Frame section). Until now `/honorlog mini` was the only way.
+
 ## [2.0.1] - 2026-12-18
 
 ### Added

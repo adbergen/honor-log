@@ -206,6 +206,19 @@ function HonorLog:InitializeOptions()
     scaleSlider.labelText:SetText(string.format("Frame Scale: %.1f", self.db.settings.frameScale or 1.0))
     leftY = leftY - 50
 
+    -- Show the small tracker; the panel is built once, so it rereads the setting each time it opens.
+    local trackerCheck = CreateCheckbox(scrollChild, "HonorLogTrackerCheck", HonorLog.L["Show Small Tracker"],
+        HonorLog.L["The small frame with today's honor, for inside a battleground. /honorlog mini also shows or hides it."], function(checked)
+        HonorLog:SetMainFrameShown(checked)
+    end)
+    trackerCheck:SetPoint("TOPLEFT", scrollChild, "TOPLEFT", LEFT_COL, leftY)
+    trackerCheck:SetChecked(self.db.settings.frameVisible ~= false)
+    panel:HookScript("OnShow", function()
+        trackerCheck:SetChecked(HonorLog.db.settings.frameVisible ~= false)
+    end)
+    panel.trackerCheck = trackerCheck
+    leftY = leftY - 28
+
     -- Lock Frame checkbox
     local lockCheck = CreateCheckbox(scrollChild, "HonorLogLockCheck", "Lock Frame Position", "Prevent the frame from being moved", function(checked)
         HonorLog.db.settings.frameLocked = checked
