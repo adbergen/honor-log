@@ -108,7 +108,8 @@ Each card can be switched off, never appears during a fight and goes away by its
 - **World PvP without the combat log:** kills, killing blows, deaths, honor, and the
   opponents you meet most.
 - **A small tracker frame** for inside a battleground, next to the full window: honor
-  today, this week and this session, and honor per hour in battlegrounds.
+  today, this week and this session, and honor per hour in battlegrounds. Closed it?
+  `/honorlog mini` or the minimap button's right-click menu brings it back.
 - **Export** every saved game, your world PvP and opponents as text or comma-separated
   CSV.
 - **Data Broker and minimap button** for Titan Panel, ChocolateBar and Bazooka. The

@@ -84,7 +84,7 @@ Each can be switched off in the options, waits for the end of a fight and goes a
 
 - **World PvP:** kills, killing blows, deaths, honor (from kills and from awards) and the
   opponents you meet most, without the combat log.
-- **The small tracker frame** (`/honorlog mini`): today's stats, honor today, this week and this
+- **The small tracker frame** (`/honorlog mini`, the minimap button's right-click menu, or the options): today's stats, honor today, this week and this
   session, and honor per hour over the time you spent in battlegrounds.
 - **Export:** every saved game, world PvP and opponents, as text or CSV (comma-separated, with
   quoting). `/honorlog export csv` opens the CSV; plain `/honorlog export` uses the Export Format
