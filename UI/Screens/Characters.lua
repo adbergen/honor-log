@@ -124,8 +124,9 @@ local function createCard(row, ctx)
     row.stub:SetPoint("TOPLEFT", face, "TOPLEFT", COL_WHO, -32)
 
     -- forget: a quiet text control (grey, gold on hover); it asks inline, "Forget Name? Yes / No"
-    local function quietLink(text, x, w, onClick, tipTitle, tipText)
-        local link = CreateFrame("Button", nil, face)
+    -- parent decides visibility: Yes and No sit on the question frame, so they hide with it
+    local function quietLink(parent, text, x, w, onClick, tipTitle, tipText)
+        local link = CreateFrame("Button", nil, parent)
         link:SetSize(w, 16)
         link:SetPoint("TOPLEFT", face, "TOPLEFT", x, -54)
         link:SetFrameLevel((num(face:GetFrameLevel()) or 0) + 3)
@@ -176,7 +177,7 @@ local function createCard(row, ctx)
         if Characters then pcall(Characters.Forget, Characters, key) end
         ctx.refresh()
     end
-    row.forget = quietLink(L["Forget"], 141, 46, ask, L["Forget"],
+    row.forget = quietLink(face, L["Forget"], 141, 46, ask, L["Forget"],
         L["Removes this character's saved line. It comes back when you log in with it again."])
     row.forget.honorLogArmedKey, row.forget.honorLogToken = false, 0
 
@@ -186,8 +187,8 @@ local function createCard(row, ctx)
     row.confirm.prompt = Kit:FixedText(row.confirm, "grey", CONFIRM_PROMPT_W)
     row.confirm.prompt:SetPoint("TOPLEFT", row.confirm, "TOPLEFT", COL_WHO, -56)
     row.confirm.hit = hoverFrame(row.confirm, COL_WHO, 54, CONFIRM_PROMPT_W, 16)
-    row.confirm.yes = quietLink(L["Yes"], COL_WHO + CONFIRM_PROMPT_W + 4, 26, yes)
-    row.confirm.no = quietLink(L["No"], COL_WHO + CONFIRM_PROMPT_W + 34, 22, disarmNow)
+    row.confirm.yes = quietLink(row.confirm, L["Yes"], COL_WHO + CONFIRM_PROMPT_W + 4, 26, yes)
+    row.confirm.no = quietLink(row.confirm, L["No"], COL_WHO + CONFIRM_PROMPT_W + 34, 22, disarmNow)
     row.confirm:Hide()
     showConfirm = function(armed)
         row.confirm:SetShown(armed)

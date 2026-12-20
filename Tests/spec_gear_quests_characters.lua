@@ -125,5 +125,7 @@ return function(ROOT, check, Window, Kit, HL, phase, ctx)
         check(existsBefore and c.confirm:IsShown() and plain(c.confirm.prompt:GetText()) == "Forget " .. ctx.name .. "?" and ctx.exists(), "Forget asks first and forgets nothing")
         ctx.click(c.confirm.no)
         check(not c.confirm:IsShown() and ctx.exists(), "No leaves the character")
+        check(c.confirm.yes:GetParent() == c.confirm and c.confirm.no:GetParent() == c.confirm,
+            "Yes and No belong to the question, so they hide with it")
     end
 end

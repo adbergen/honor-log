@@ -1741,13 +1741,13 @@ local function run()
         gp = HL:GetGoalProgress(TABARD)
         check(gp.rep.needed == 5 and gp.rep.amount == 1200 and gp.rep.remainingRep == 1800 and gp.rep.perGame == nil, "tabard: 1,800 reputation to Friendly, no rate")
         check(gp.readyDate == nil and gp.readyLimitedBy == "norep" and not gp.isComplete, "a reputation-only item with no rate: no date, limited by norep")
-        check(gp.readyText == "play Alterac Valley once to measure reputation", "the norep text names the battleground: " .. tostring(gp.readyText))
+        check(gp.readyText == "Play Alterac Valley once to measure reputation", "the norep text names the battleground: " .. tostring(gp.readyText))
         HL:AddGoal(TABARD)
         HL:UpdateGoalsPanel()
-        check(goalsPanel.goalCards[1].statusLine:GetText():find("play Alterac Valley once to measure reputation", 1, true), "card status says to play a game")
+        check(goalsPanel.goalCards[1].statusLine:GetText():find("Play Alterac Valley once to measure reputation", 1, true), "card status says to play a game")
         before = #printed
         slash("goal list")
-        check(table.concat(printed, "\n", before + 1):find("play Alterac Valley once", 1, true), "/honorlog goal list says it too")
+        check(table.concat(printed, "\n", before + 1):find("Play Alterac Valley once", 1, true), "/honorlog goal list says it too")
 
         -- Per-game rate: newest 20 games that recorded the faction.
         local repHistory = {}
@@ -5282,7 +5282,7 @@ local function run()
                 { "nopace", "No recent games to measure from. Play a game for a date.", { readyDate = false } },
                 { "nopoints", "Your recent games gave no rank points, so the rank cannot be dated.", { readyDate = false } },
                 { "season", "The rank cannot be reached this season.", { readyDate = false } },
-                { "norep", "play AB once to measure reputation", { readyText = "play AB once to measure reputation", readyDate = false } },
+                { "norep", "Play AB once to measure reputation", { readyText = "Play AB once to measure reputation", readyDate = false } },
             }
             for _, r in ipairs(reasons) do
                 local over = { readyLimitedBy = r[1] }

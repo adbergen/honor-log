@@ -91,7 +91,9 @@ function HonorLog:GoalRowText(row, factor)
     elseif row.kind == "rep" then
         local need = row.standingName or tostring(row.needed)
         if row.faction and row.known then
-            local have = HonorLog.STANDING_NAMES[row.current] or L["unknown standing"]
+            local have = HonorLog.STANDING_NAMES[row.current]
+            -- a faction the character has not met yet has no standing to show: say what is needed
+            if not have then return string.format("|cff7fc8ff%s|r", string.format(L["Needs %s"], need)) end
             if row.amount and row.ceiling and not row.met then
                 return string.format("|cff7fc8ff%s %s / %s|r", have, BreakUpLargeNumbers(row.amount), BreakUpLargeNumbers(row.ceiling))
             end
