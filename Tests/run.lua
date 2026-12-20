@@ -6234,17 +6234,17 @@ local function run()
             check(av.seq.honorLogShown == 10 and av.seq.honorLogSquares[1].honorLogLetter:GetText() == "W" and av.seq.honorLogSquares[5].honorLogLetter:GetText() == "X", "cards: the last results as a sequence")
             check(av.lines[1].label:GetText() == "Win rate" and av.lines[1].value:GetText() == "59%" and av.lines[2].label:GetText() == "Honor a game" and av.lines[2].value:GetText() == "1,234"
                 and av.lines[3].label:GetText() == "Average length" and av.lines[3].value:GetText() == HL:FormatDuration(1352), "cards: win rate, honor a game, average length")
-            check(av.rank:GetText() == "Rank points: 52 a win, 18 a loss" and av.rank.honorLogStyle == "grey", "cards: rank points both measured: " .. tostring(av.rank:GetText()))
+            check(av.rank:GetText() == "Rank Points: 52 a win, 18 a loss" and av.rank.honorLogStyle == "grey", "cards: rank points both measured: " .. tostring(av.rank:GetText()))
             check(av.lines[1].value.__wrapWidth == 91 and av.lines[1].label.__wrapWidth == 100 and av.rank.__wrapWidth == 191, "cards: fixed widths that fit a 211 px card")
             local wsg, ab, di = cards[2], cards[3], cards[4]
-            check(wsg.record:GetText() == "5 - 2" and wsg.extras:GetText() == "2 left" and wsg.rank:GetText() == "Rank points: 40 a win, not measured", "cards: left games alone, one side of the rank points measured: " .. tostring(wsg.rank:GetText()))
+            check(wsg.record:GetText() == "5 - 2" and wsg.extras:GetText() == "2 left" and wsg.rank:GetText() == "Rank Points: 40 a win, not measured", "cards: left games alone, one side of the rank points measured: " .. tostring(wsg.rank:GetText()))
             check(ab.record:GetText() == "0 - 0" and ab.extras:GetText() == "2 draws" and ab.lines[1].value:GetText() == "-" and ab.lines[2].value:GetText() == "-" and ab.lines[3].value:GetText() == "-"
-                and same(textColor(ab.lines[1].value), Kit.COLORS.grey) and ab.rank:GetText() == "Rank points not measured yet", "cards: no decided game gives dashes, no rank points 'not measured yet'")
+                and same(textColor(ab.lines[1].value), Kit.COLORS.grey) and ab.rank:GetText() == "Rank Points not measured yet", "cards: no decided game gives dashes, no rank points 'not measured yet'")
             check(not di.record:IsShown() and not di.seq:IsShown() and not di.rank:IsShown() and not di.lines[1].value:IsShown() and not di.extras:IsShown() and di.none:IsShown() and di.none:GetText() == "No games yet."
                 and di.name:GetText() == "Darkspear Islands" and di.heldText:GetText() == "7", "cards: a battleground with no games has its head and 'No games yet.'")
             models.WSG.pointsPerWin, models.WSG.pointsPerLoss = nil, 18.4
             Window:RefreshCurrent()
-            check(wsg.rank:GetText() == "Rank points: not measured, 18 a loss", "cards: only the loss side measured: " .. tostring(wsg.rank:GetText()))
+            check(wsg.rank:GetText() == "Rank Points: not measured, 18 a loss", "cards: only the loss side measured: " .. tostring(wsg.rank:GetText()))
             models.WSG.pointsPerWin, models.WSG.pointsPerLoss = 40, nil
             check(lastScope == "character" and modelCalls >= 4, "cards: the models are read for the saved scope")
 
@@ -6428,7 +6428,7 @@ local function run()
             check(r1.stripe:IsShown() == false and r2.stripe:IsShown() == true, "games: every second row is striped")
             local lastColumn = BG.COLUMNS[#BG.COLUMNS]
             check(lastColumn.x + lastColumn.w <= 830 and c.when.__wrapWidth == 104 and c.honor.__wrapWidth == 58 and c.damage.__wrapWidth == 64 and G.titles[1]:GetText() == "When" and G.titles[2]:GetText() == "Battleground"
-                and G.titles[12]:GetText() == "Healing" and G.titles[6]:GetText() == "Rank pts", "games: the columns fit the table, and their titles")
+                and G.titles[12]:GetText() == "Healing" and G.titles[6]:GetText() == "Rank Points", "games: the columns fit the table, and their titles")
             check(G.area:GetWidth() == 830 and G.area:GetHeight() == 122, "games: the scroll area")
 
             -- tooltips of a row
@@ -6603,7 +6603,7 @@ local function run()
             Window:RefreshCurrent()
             local abCard = P.cards[3]
             check(abCard.record:GetText() == "2 - 1" and abCard.lines[1].value:GetText() == "67%" and abCard.lines[2].value:GetText() == "300" and abCard.lines[3].value:GetText() == HL:FormatDuration(600)
-                and abCard.seq.honorLogSquares[1].honorLogLetter:GetText() == "W" and abCard.seq.honorLogShown == 3 and abCard.rank:GetText():find("^Rank points"), "real model: a card over saved stats: " .. tostring(abCard.record:GetText()) .. " / " .. tostring(abCard.rank:GetText()))
+                and abCard.seq.honorLogSquares[1].honorLogLetter:GetText() == "W" and abCard.seq.honorLogShown == 3 and abCard.rank:GetText():find("^Rank Points"), "real model: a card over saved stats: " .. tostring(abCard.record:GetText()) .. " / " .. tostring(abCard.rank:GetText()))
             abStats.played, abStats.wins, abStats.losses, abStats.totalDuration, abStats.honorLifetime = 0, 0, 0, 0, 0
             check(#mock.handledErrors == errorsMid, "battlegrounds: nothing raises when every client read is nil or secret: " .. tostring(mock.handledErrors[errorsMid + 1]))
 
@@ -6725,13 +6725,13 @@ local function run()
             check(c.when:GetText():find("^Today %d%d:%d%d$") and c.result:GetText() == "Kill" and same(textColor(c.result), Kit.COLORS.green) and c.player:GetText() == "Alpha One"
                 and same(textColor(c.player), Kit.COLORS.white) and c.class:GetText() == "Mage" and same(textColor(c.class), { mr, mg, mb }) and c.honor:GetText() == "30" and same(textColor(c.honor), Kit.COLORS.gold),
                 "log: when, result word in green, player, the class word in its colour, honor")
-            check(r1.place:IsShown() and r1.place.honorLogMode == "pin" and r1.place.honorLogFull == "Hillsbrad Foothills \194\183 Southshore" and r1.place:GetWidth() == 136 and not r1.none:IsShown(), "log: a place with a position is a pin link in a fixed width")
-            check(c.when.__wrapWidth == 96 and c.result.__wrapWidth == 44 and c.player.__wrapWidth == 140 and c.class.__wrapWidth == 50 and c.honor.__wrapWidth == 34, "log: fixed widths")
+            check(r1.place:IsShown() and r1.place.honorLogMode == "pin" and r1.place.honorLogFull == "Southshore" and r1.place.honorLogFullWhere == "Hillsbrad Foothills \194\183 Southshore" and r1.place:GetWidth() == 118 and not r1.none:IsShown(), "log: a place with a position is a pin link in a fixed width")
+            check(c.when.__wrapWidth == 96 and c.result.__wrapWidth == 38 and c.player.__wrapWidth == 172 and c.class.__wrapWidth == 48 and c.honor.__wrapWidth == 34, "log: fixed widths")
             local u = r2.cells
             check(u.player:GetText() == "Unknown player" and same(textColor(u.player), Kit.COLORS.grey) and u.class:GetText() == "-" and same(textColor(u.class), Kit.COLORS.grey) and u.honor:GetText() == "-"
                 and r2.place.honorLogMode == "zone" and r2.place.honorLogFull == "Arathi Highlands", "log: a kill nobody was named for reads Unknown player in grey; a map alone is a zone link")
             check(r3.cells.result:GetText() == "Death" and same(textColor(r3.cells.result), Kit.COLORS.red) and r3.cells.honor:GetText() == "-" and r3.cells.class:GetText() == "Rogue" and r3.place.honorLogMode == "pin", "log: a death is a red word, no honor")
-            check(r4.place.honorLogMode == "plain" and r4.cells.honor:GetText() == "12" and r4.place.honorLogFull == "Mystery Zone \194\183 Hall", "log: a place with no map is plain text")
+            check(r4.place.honorLogMode == "plain" and r4.cells.honor:GetText() == "12" and r4.place.honorLogFull == "Hall", "log: a place with no map is plain text")
             check(not r5.place:IsShown() and r5.none:IsShown() and r5.none:GetText() == "-", "log: no place at all is a dash")
             check(r6.cells.when:GetText() == date("%b %d ", now - DAYS3) .. date("%H:%M", now - DAYS3) and r6.cells.honor:GetText() == "20", "log: an older day is its date")
             check(r1.stripe:IsShown() == false and r2.stripe:IsShown() == true, "log: every second row is striped")
@@ -6740,7 +6740,7 @@ local function run()
             r1.__scripts.OnEnter(r1)
             local tt = tipText()
             check(tt:find("Alpha One", 1, true) and tt:find("Mage", 1, true) and tt:find("You killed this player.", 1, true) and tt:find("Killing blow", 1, true) and tt:find("30 honor", 1, true)
-                and tt:find("Southshore, Hillsbrad Foothills", 1, true) and mock.tip.owner == r1, "log: a killing blow says so in the row's tooltip: " .. tt)
+                and tt:find("Hillsbrad Foothills \194\183 Southshore", 1, true) and mock.tip.owner == r1, "log: a killing blow says so in the row's tooltip: " .. tt)
             r3.__scripts.OnEnter(r3)
             tt = tipText()
             check(tt:find("This player killed you.", 1, true) and not tt:find("Killing blow", 1, true) and not tt:find("honor", 1, true), "log: a death's tooltip: " .. tt)
@@ -6773,7 +6773,7 @@ local function run()
             check(H.rows[1].name:GetText() == "Alpha One" and H.rows[1].class:GetText() == "Mage" and same(textColor(H.rows[1].class), { mr, mg, mb }) and H.rows[1].record:GetText() == "5 - 2"
                 and H.rows[1].bar.honorLogLeftCount == 5 and H.rows[1].bar.honorLogRightCount == 2 and H.rows[2].name:GetText() == "Bravo" and H.rows[2].record:GetText() == "0 - 3"
                 and H.rows[3].name:GetText() == "Charlie" and not H.rows[4]:IsShown() and H.rows[1]:IsShown() and not H.empty:IsShown(), "head: the most fought, with record and split bar")
-            check(H.rows[1].name.__wrapWidth == 128 and H.rows[1].bar:GetWidth() == 252 and H.rows[1].bar:GetHeight() == 8 and H.note:GetText() == "Green: your kills. Red: their kills." and H.note:IsShown(), "head: widths, and the line that says whose side is whose")
+            check(H.rows[1].name.__wrapWidth == 180 and H.rows[1].bar:GetWidth() == 172 and H.rows[1].bar:GetHeight() == 8 and H.note:GetText() == "Green: your kills. Red: their kills." and H.note:IsShown(), "head: widths, and the line that says whose side is whose")
             HL.PlayersScreen = nil
             Window:RefreshCurrent()
             check(not H.rows[1].hl:IsShown() and not H.rows[1].honorLogClickable, "head: with no Players screen a row has no highlight")
@@ -6993,6 +6993,8 @@ local function run()
             HL.ShowPlaceOnMap, HL.MapPin.OpenMap, HL.PlayersScreen = save.place, save.openMap, save.players
             db.char.worldLog, db.char.opponents, db.char.worldPvP, db.char.since = save.log, save.opp, save.pvp, save.since
             S.windowTab, S.windowWorldKind, S.viewMode = save.tab, save.kind, save.view
+            -- Battlegrounds, World PvP and Players polish (seeds its own data, puts it back)
+            dofile(ROOT .. "/Tests/spec_bg_world_players.lua")(ROOT, check, Window, Kit, { HL = HL, mock = mock, db = db })
             Window:Hide()
         end)()
 
@@ -7105,12 +7107,12 @@ local function run()
             click(F[1].place)
             check(#pinned == 1 and pinned[1].key == "honorLogPlayers" and pinned[1].map == 1424, "players: a place pins with the one fixed key")
             HL.ShowPlaceOnMap = save.place
-            check(D.fights[1].when.__wrapWidth == 100 and D.fights[1].result.__wrapWidth == 48 and D.fights[1].when.__points[1][5] == -298 and D.fights[2].when.__points[1][5] == -320
-                and D.worldHeader.__points[1][5] == -180 and D.bgHeader.__points[1][5] == -56 and D.fightHeader.__points[1][5] == -274, "players: the detail's boxes")
+            check(D.fights[1].when.__wrapWidth == 100 and D.fights[1].result.__wrapWidth == 48 and D.fights[1].when.__points[1][5] == -294 and D.fights[2].when.__points[1][5] == -316
+                and D.worldHeader.__points[1][5] == -166 and D.bgHeader.__points[1][5] == -56 and D.fightHeader.__points[1][5] == -270, "players: the detail's boxes")
 
             -- a draw in the data: "won 5 of 8", never a score
             click(rows[2].click)
-            check(D.withValue:GetText() == "won 5 of 8 games" and not D.withValue:GetText():find("5 %- 3") and D.againstValue:GetText() == "No games against them" and same(textColor(D.againstValue), Kit.COLORS.grey)
+            check(D.withValue:GetText() == "won 5 of 8 games" and not D.withValue:GetText():find("5 %- 3") and D.againstValue:GetText() == "none yet" and same(textColor(D.againstValue), Kit.COLORS.grey)
                 and not D.againstBar:IsShown() and not D.kbValue:IsShown() and not D.kbLabel:IsShown(), "players: a draw counts as no win: won 5 of 8 games")
             check(D.againstValue.__wrapWidth == 200 and D.withValue.__wrapWidth == 130, "players: with no games against them the sentence takes the bar's room")
             check(HL.WorldLog:WhereLabel({ zone = "Tanaris", subzone = "Gadgetzan" }) == "Tanaris \194\183 Gadgetzan" and HL.WorldLog:WhereLabel({ zone = "Tanaris", subzone = "Tanaris" }) == "Tanaris"
@@ -11523,6 +11525,9 @@ check(secretBeta and secretBeta.weekText == nil and secretBeta.rankTitle == nil,
         mock.spec, mock.specError = saved.spec, nil
         HL.db.char.recommendRole, HL.db.char.goals.items = saved.role, saved.goals
     end)()
+
+    -- The probe's widget, nearby-player and duel recording (its own spec file).
+    dofile(ROOT .. "/Tests/spec_probe.lua")({ HonorLog = HL, mock = mock, check = check, printed = printed })
 
     -- The mock's registration rules are live: the restricted event raises.
     local ok = pcall(UIParent.RegisterEvent, UIParent, "COMBAT_LOG_EVENT_UNFILTERED")

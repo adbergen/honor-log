@@ -258,9 +258,9 @@ local function refreshCard(c, chosenBg)
 
     local pw, pl = num(m.pointsPerWin), num(m.pointsPerLoss)
     if pw or pl then
-        c.rankText = string.format(L["Rank points: %s, %s"], rankSide(pw, L["%d a win"]), rankSide(pl, L["%d a loss"]))
+        c.rankText = string.format(L["Rank Points: %s, %s"], rankSide(pw, L["%d a win"]), rankSide(pl, L["%d a loss"]))
     else
-        c.rankText = L["Rank points not measured yet"]
+        c.rankText = L["Rank Points not measured yet"]
     end
     c.rank:SetText(c.rankText)
 end
@@ -398,14 +398,14 @@ end
 local COLUMN_GAP, COLUMN_PAD = 6, 6
 local COLUMNS = {
     { key = "when", title = L["When"], w = 104 },
-    { key = "bg", title = L["Battleground"], w = 88 },
+    { key = "bg", title = L["Battleground"], w = 82 },
     { key = "result", title = L["Result"], w = 52 },
     { key = "length", title = L["Length"], w = 60, right = true },
     { key = "honor", title = L["Honor"], w = 58, right = true },
-    { key = "rank", title = L["Rank pts"], w = 58, right = true },
+    { key = "rank", title = L["Rank Points"], w = 64, right = true },
     { key = "marks", title = L["Marks"], w = 52 },
-    { key = "kb", title = L["KB"], w = 44, right = true },
-    { key = "hk", title = L["HK"], w = 44, right = true },
+    { key = "kb", title = L["KB"], w = 44, right = true, tip = L["Killing blows"] },
+    { key = "hk", title = L["HK"], w = 44, right = true, tip = L["Honorable kills"] },
     { key = "deaths", title = L["Deaths"], w = 48, right = true },
     { key = "damage", title = L["Damage"], w = 64, right = true },
     { key = "healing", title = L["Healing"], w = 64, right = true },
@@ -443,6 +443,7 @@ local function showRowTip(row)
     if rank then GameTooltip:AddLine(rank, 0.66, 0.64, 0.59, true) end
     local honor = str(safe(HonorLog.DescribeHonor, HonorLog, g))
     if honor then GameTooltip:AddLine(honor, 1, 1, 1, true) end
+    if g.honorCapped then GameTooltip:AddLine(L["* Played at the honor cap."], 0.66, 0.64, 0.59, true) end
     if g.joinedInProgress then GameTooltip:AddLine(L["Joined in progress"], 1, 0.6, 0.24, true) end
     GameTooltip:Show()
 end
@@ -505,12 +506,24 @@ local function buildGames(parent, onFilter)
     g.title:SetPoint("TOPLEFT", inset, "TOPLEFT", 14, -10)
     g.title:SetText(L["Games"])
 
+    -- each chip group has its word before it, so two "All" chips are never unexplained
+    local function groupLabel(text, width)
+        local fs = Kit:FixedText(inset, "labelSmall", width)
+        fs:SetText(text)
+        return fs
+    end
+    g.mapLabel = groupLabel(L["Map"], 28)
+    g.mapLabel:SetPoint("TOPLEFT", inset, "TOPLEFT", 72, -11)
     g.bgChips = Kit:Chips(inset, function(key) onFilter("bg", key) end)
-    g.bgChips:SetPoint("TOPLEFT", inset, "TOPLEFT", 72, -7)
+    g.bgChips:SetPoint("LEFT", g.mapLabel, "RIGHT", 6, 0)
+    g.resultLabel = groupLabel(L["Result"], 40)
+    g.resultLabel:SetPoint("LEFT", g.bgChips, "RIGHT", 14, 0)
     g.resultChips = Kit:Chips(inset, function(key) onFilter("result", key) end)
-    g.resultChips:SetPoint("LEFT", g.bgChips, "RIGHT", 16, 0)
+    g.resultChips:SetPoint("LEFT", g.resultLabel, "RIGHT", 6, 0)
+    g.scopeLabel = groupLabel(L["Whose"], 38)
+    g.scopeLabel:SetPoint("LEFT", g.resultChips, "RIGHT", 14, 0)
     g.scopeChips = Kit:Chips(inset, function(key) onFilter("scope", key) end)
-    g.scopeChips:SetPoint("LEFT", g.resultChips, "RIGHT", 16, 0)
+    g.scopeChips:SetPoint("LEFT", g.scopeLabel, "RIGHT", 6, 0)
     g.export = Kit:Button(inset, L["Export"], "small")
     g.export:SetSize(70, 20)
     g.export:SetPoint("TOPRIGHT", inset, "TOPRIGHT", -8, -7)
@@ -523,6 +536,17 @@ local function buildGames(parent, onFilter)
         if c.right then fs:SetJustifyH("RIGHT") end
         fs:SetText(c.title)
         g.titles[i] = fs
+        if c.tip then
+            -- a header with an abbreviation gets a frame of its own over it, for the tooltip
+            local hit = CreateFrame("Frame", nil, inset)
+            hit:SetSize(c.w, 14)
+            hit:SetPoint("TOPLEFT", inset, "TOPLEFT", 8 + c.x, -32)
+            hit:EnableMouse(true)
+            hit:SetScript("OnEnter", function(self) showTooltip(self, c.tip) end)
+            hit:SetScript("OnLeave", function() GameTooltip:Hide() end)
+            g.titleHits = g.titleHits or {}
+            g.titleHits[c.key] = hit
+        end
     end
 
     g.area = Kit:ScrollArea(inset)
@@ -531,8 +555,14 @@ local function buildGames(parent, onFilter)
     g.stack = Kit:Stack(g.area.honorLogChild, { game = { create = createRow, update = updateRow } })
     g.empty = Kit:FixedText(inset, "grey", PANEL_W - 28)
     g.empty:SetPoint("TOPLEFT", inset, "TOPLEFT", 14, -(AREA_TOP + 6))
-    g.foot = Kit:FixedText(inset, "grey", PANEL_W - 28)
+    g.foot = Kit:FixedText(inset, "grey", 380)
     g.foot:SetPoint("BOTTOMLEFT", inset, "BOTTOMLEFT", 14, 7)
+    -- the key to the star after an honor value, beside the count, shown only while a visible row has a star
+    g.key = Kit:FixedText(inset, "grey", PANEL_W - 28 - 392)
+    g.key:SetPoint("BOTTOMRIGHT", inset, "BOTTOMRIGHT", -14, 7)
+    g.key:SetJustifyH("RIGHT")
+    g.key:SetText(L["* Played at the honor cap."])
+    g.key:Hide()
     return g
 end
 
@@ -559,6 +589,11 @@ local function refreshGames(g)
     end
     g.area:honorLogSetContentHeight(g.stack:SetData(entries))
     g.rowCount, g.matched = #entries, #matched
+    local starred = false
+    for _, e in ipairs(entries) do
+        if e.game.honorCapped and num(e.game.honor) then starred = true break end
+    end
+    g.key:SetShown(starred)
 
     g.empty:SetShown(#matched == 0)
     if #matched == 0 then

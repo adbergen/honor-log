@@ -98,6 +98,8 @@ files["Tests/"] = {
         "GetQuestID", "GetTitleText", "GetRewardMoney", "GetRewardXP", "GetRewardHonor", "GetNumQuestRewards",
         "GetNumQuestChoices", "GetQuestItemInfo", "C_QuestInfoSystem", "C_QuestOffer",
         "C_ChatInfo", "IsInGuild", "IsInGroup", "IsInRaid",
+        "C_UIWidgetManager", "C_NamePlate", "UnitCanAttack", "UnitIsPVP", "GetGuildInfo",
+        "DUEL_WINNER_KNOCKOUT", "DUEL_WINNER_RETREAT", "DUEL_COUNTDOWN",
         "GetUnitName", "LocalizedClassList", "RAID_CLASS_COLORS",
     },
 }
