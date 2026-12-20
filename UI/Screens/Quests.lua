@@ -35,11 +35,20 @@ local LIST_W = 520
 local DETAIL_W = PANEL_W - LIST_W - GAP
 local ROW_H, TITLE_H = 40, 22
 local LIST_AREA_W = LIST_W - 12 - Kit.SCROLL_BAR_SPACE
-local LIST_AREA_H = BODY_H - 16
+local KEY_H = 22 -- the key line under the list
+local LIST_AREA_H = BODY_H - 16 - KEY_H
 local DETAIL_INNER = DETAIL_W - 24
 local MAX_OBJECTIVES, MAX_PAID = 4, 8
 local THROTTLE = 1
 local TICK = "Interface\\RaidFrame\\ReadyCheck-Ready"
+-- The state marks are the game's own quest icons, so a shape says what a colour would only hint at: a tick for
+-- done, the yellow "?" for ready to hand in, the grey "?" for in your log, the yellow "!" for not picked up.
+local STATE_ICON = {
+    done = TICK,
+    ready = "Interface\\GossipFrame\\ActiveQuestIcon",
+    log = "Interface\\GossipFrame\\IncompleteQuestIcon",
+    open = "Interface\\GossipFrame\\AvailableQuestIcon",
+}
 local DOT = "\194\183"
 
 local QuestsScreen = {}
@@ -143,10 +152,8 @@ QuestsScreen.PaidEntries = paidEntries
 --------------------------------------------------------------------------------
 
 local function setMark(row, state)
-    row.ready:SetShown(state == "ready")
-    row.dot:SetShown(state == "log")
-    for _, e in ipairs(row.ring) do e:SetShown(state == "open") end
-    row.tick:SetShown(state == "done")
+    row.mark:SetTexture(STATE_ICON[state] or STATE_ICON.open)
+    row.markHit.honorLogTip = GROUP_TITLE[state]
 end
 
 local function subText(q)
@@ -170,6 +177,10 @@ local function buildList(root, onChoose)
     l.area:SetPoint("TOPLEFT", inset, "TOPLEFT", 6, -8)
     l.area:SetSize(LIST_AREA_W, LIST_AREA_H)
 
+    -- one line explains the empty right-hand side of the rows, once
+    l.key = Kit:FixedText(inset, "grey", LIST_W - 28)
+    l.key:SetPoint("BOTTOMLEFT", inset, "BOTTOMLEFT", 14, 8)
+    l.key:SetText(L["Rewards show here once you have handed a quest in."])
     l.empty = Kit:FixedText(inset, "grey", LIST_W - 28)
     l.empty:SetPoint("TOPLEFT", inset, "TOPLEFT", 14, -14)
     l.empty:SetText(L["No quests match."])
@@ -199,23 +210,16 @@ local function buildList(root, onChoose)
                 row.face:SetFrameLevel(base + 4)
                 local face = row.face
 
-                -- the state mark: a shape and a colour
-                row.ready = Kit:Text(face, "title")
-                row.ready:SetPoint("LEFT", face, "LEFT", 14, 0)
-                row.ready:SetText("!")
-                color(row.ready, "gold")
-                row.dot = face:CreateTexture(nil, "ARTWORK")
-                row.dot:SetSize(8, 8)
-                row.dot:SetPoint("LEFT", face, "LEFT", 14, 0)
-                Kit:Paint(row.dot, Kit.COLORS.white)
-                row.ringBox = CreateFrame("Frame", nil, face)
-                row.ringBox:SetSize(10, 10)
-                row.ringBox:SetPoint("LEFT", face, "LEFT", 13, 0)
-                row.ring = Kit:Edges(row.ringBox, 0.66, 0.64, 0.59, 1)
-                row.tick = face:CreateTexture(nil, "ARTWORK")
-                row.tick:SetSize(16, 16)
-                row.tick:SetPoint("LEFT", face, "LEFT", 10, 0)
-                row.tick:SetTexture(TICK)
+                -- the state mark: an icon with a tooltip that names the state
+                row.mark = face:CreateTexture(nil, "ARTWORK")
+                row.mark:SetSize(18, 18)
+                row.mark:SetPoint("LEFT", face, "LEFT", 10, 0)
+                row.markHit = CreateFrame("Frame", nil, face)
+                row.markHit:SetSize(22, 22)
+                row.markHit:SetPoint("LEFT", face, "LEFT", 8, 0)
+                row.markHit:EnableMouse(true)
+                row.markHit:SetScript("OnEnter", function(self) showTooltip(self, self.honorLogTip) end)
+                row.markHit:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
                 row.title = Kit:FixedText(face, "value", 268)
                 row.title:SetPoint("TOPLEFT", face, "TOPLEFT", 34, -6)
@@ -259,18 +263,14 @@ local function buildList(root, onChoose)
                 local items = paidEntries(q.paid)
                 for i, p in ipairs(row.paid) do
                     local item = items[i]
-                    local none = i == 1 and #items == 0
                     p.icon:SetShown(item ~= nil and item.bg ~= nil)
                     if item then p.icon:SetBattleground(item.bg or "AV") end
-                    p.text:SetShown(item ~= nil or none)
+                    p.text:SetShown(item ~= nil)
                     p.text:ClearAllPoints()
                     p.text:SetPoint("TOPRIGHT", row.face, "TOPRIGHT", (item and item.bg) and -26 or -8, p.y)
                     if item then
                         p.text:SetText(item.text)
                         color(p.text, "white")
-                    elseif none then
-                        p.text:SetText(q.paid and L["nothing measured"] or L["not measured yet"])
-                        color(p.text, "grey")
                     end
                 end
                 Vendors.SetChosen(row, entry.chosen)
@@ -350,6 +350,19 @@ local function buildDetail(root)
     d.objNone = Kit:FixedText(inset, "grey", DETAIL_INNER)
     d.objNone:SetText(L["Pick it up to see its objectives."])
 
+    -- a quest not picked up: what is known about it before it is in the log
+    d.about = {}
+    for i = 1, 3 do
+        local a = {}
+        a.label = Kit:FixedText(inset, "labelSmall", 110)
+        a.value = Kit:FixedText(inset, "value", DETAIL_INNER - 118)
+        d.about[i] = a
+    end
+    d.hint = Kit:Text(inset, "grey")
+    d.hint:SetWidth(DETAIL_INNER)
+    d.hint:SetWordWrap(true)
+    d.hint:SetJustifyV("TOP")
+
     d.paidHeader = header(L["What it paid you"])
     d.paidLines = {}
     for i = 1, MAX_PAID do
@@ -400,6 +413,11 @@ local function hideAll(d)
         el:Hide()
     end
     for _, o in ipairs(d.objects) do o:Hide() end
+    for _, a in ipairs(d.about) do
+        a.label:Hide()
+        a.value:Hide()
+    end
+    d.hint:Hide()
     for _, p in ipairs(d.paidLines) do
         p.label:Hide()
         p.icon:Hide()
@@ -431,12 +449,39 @@ local function showDetail(d, q)
     d.state:Show()
     y = y + 26
 
-    -- objectives
+    -- objectives; for a quest not picked up, what is known about it instead
+    local open = q.state == "open"
+    d.objHeader.Label:SetText(open and L["About this quest"] or L["Objectives"])
     d.at(d.objHeader, 12, y)
     d.objHeader:Show()
     y = y + 24
     local shown = 0
-    if q.inLog and q.objectives then
+    if open then
+        local facts = {
+            { L["Battleground"], bgFull(q.bg) },
+            { L["Level"], q.level and tostring(q.level) or L["Any level"] },
+        }
+        if q.kind == "repeat" then
+            facts[#facts + 1] = { L["Type"], L["Repeatable"] }
+        elseif q.kind == "weekly" and num(q.week) then
+            facts[#facts + 1] = { L["Type"], string.format(L["Weekly, from week %d"], q.week) }
+        end
+        for i, fact in ipairs(facts) do
+            local a = d.about[i]
+            d.at(a.label, 12, y)
+            a.label:SetText(fact[1])
+            a.label:Show()
+            d.at(a.value, 12 + 118, y)
+            a.value:SetText(fact[2])
+            a.value:Show()
+            y = y + 17
+        end
+        d.at(d.hint, 12, y + 4)
+        d.hint:SetText(q.place and L["Pick it up in the battleground, then hand it in at the place below."]
+            or L["Pick it up in the battleground. HonorLog learns where to hand it in the first time you do."])
+        d.hint:Show()
+        y = y + 4 + (num(d.hint:GetStringHeight()) or 26)
+    elseif q.inLog and q.objectives then
         for i, o in ipairs(q.objectives) do
             local line = d.objects[i]
             if not line then break end
@@ -450,19 +495,22 @@ local function showDetail(d, q)
             shown = shown + 1
         end
     end
-    if shown == 0 then
+    if shown == 0 and not open then
         d.at(d.objNone, 12, y)
-        d.objNone:SetText(q.inLog and L["No objectives to show."] or L["Pick it up to see its objectives."])
+        d.objNone:SetText(L["No objectives to show."])
         d.objNone:Show()
         y = y + 17
     end
     y = y + 8
 
-    -- what it paid
-    d.at(d.paidHeader, 12, y)
-    d.paidHeader:Show()
-    y = y + 24
+    -- what it paid (a quest not picked up and never handed in has nothing to say here)
     local paid = q.paid
+    local skipPaid = open and type(paid) ~= "table"
+    if not skipPaid then
+        d.at(d.paidHeader, 12, y)
+        d.paidHeader:Show()
+        y = y + 24
+    end
     local lines = {}
     if type(paid) == "table" then
         local honor, rank = num(paid.honor), num(paid.rank)
@@ -478,7 +526,9 @@ local function showDetail(d, q)
         if money and money > 0 then lines[#lines + 1] = { label = L["Money"], value = moneyText(money) } end
         if xp and xp > 0 then lines[#lines + 1] = { label = L["Experience"], value = commas(round(xp)) } end
     end
-    if type(paid) == "table" then
+    if skipPaid then
+        -- nothing
+    elseif type(paid) == "table" then
         for i, entry in ipairs(lines) do
             local p = d.paidLines[i]
             if not p then break end
@@ -515,6 +565,10 @@ local function showDetail(d, q)
     y = y + 8
 
     -- where to hand it in
+    if open and not q.place then
+        d.foot:Show()
+        return
+    end
     d.at(d.placeHeader, 12, y)
     d.placeHeader:Show()
     y = y + 24
@@ -566,6 +620,9 @@ local function create(parent)
         local entries = listEntries(rows, chosenId)
         list.area:honorLogSetContentHeight(list.stack:SetData(entries))
         list.empty:SetShown(#rows == 0)
+        local unmeasured = false
+        for _, q in ipairs(rows) do if q.paid == nil then unmeasured = true end end
+        list.key:SetShown(unmeasured)
     end
     local function chosenRow()
         for _, q in ipairs(rows) do

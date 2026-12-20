@@ -349,7 +349,7 @@ local function goalRow(row)
         if have and need then
             entry.value = string.format("%d / %d", have, need)
         elseif need then
-            entry.value = string.format(L["Needs rank %d"], need)
+            entry.value = string.format(L["Needs Rank %d"], need)
         else
             return nil
         end
