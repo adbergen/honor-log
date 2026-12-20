@@ -299,7 +299,7 @@ local function buildGoal(col)
         row.tip:SetScript("OnEnter", function(self)
             if self.honorLogText then
                 GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-                GameTooltip:SetText(self.honorLogText)
+                GameTooltip:SetText(self.honorLogText, 1, 1, 1, 1, true)
                 GameTooltip:Show()
             end
         end)
