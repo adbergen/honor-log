@@ -48,18 +48,27 @@ local deathToken = 0
 local eventFrame = CreateFrame("Frame", "HonorLogEventFrame")
 HonorLog.eventFrame = eventFrame
 
+local L = HonorLog.L
+local ERROR_PREFIX = "|cffff0000[HonorLog]|r "
+local HELP_LINE = "  |cffffffff%s|r - %s"
+
+-- One chat line with the addon prefix; key is the English sentence in the string table.
+local function sayf(key, ...)
+    HonorLog:Say(string.format(L[key], ...))
+end
+
 -- Safe initialization wrapper with error boundary
 local function SafeInit(name, func)
     local success, err = pcall(func)
     if not success then
-        print("|cffff0000[HonorLog ERROR]|r Failed to initialize " .. name .. ": " .. tostring(err))
+        print(ERROR_PREFIX .. string.format(L["Could not start %s: %s"], name, tostring(err)))
         return false
     end
     return true
 end
 
 local function dbg(...)
-    if debugMode then print("|cffff00ff[HonorLog Debug]|r", ...) end
+    if debugMode then print("|cffff00ff[HonorLog Debug]|r", ...) end -- debug
 end
 
 --------------------------------------------------------------------------------
@@ -68,7 +77,6 @@ end
 
 local Util = HonorLog.Util
 local isSecret, num, str, call = Util.isSecret, Util.num, Util.str, Util.call
-local L = HonorLog.L
 
 local function pvp(name, ...)
     if not C_PvP then return end
@@ -158,6 +166,7 @@ function HonorLog:ADDON_LOADED(addon)
     if addon ~= ADDON_NAME then return end
 
     -- Initialize database (this also detects reload vs fresh login)
+    local freshInstall = HonorLogDB == nil
     self:InitializeDB()
 
     -- Restore the game in progress if this is a reload inside a battleground
@@ -181,7 +190,26 @@ function HonorLog:ADDON_LOADED(addon)
     -- Unregister this event
     eventFrame:UnregisterEvent("ADDON_LOADED")
 
-    print("|cff00ff00HonorLog|r loaded. Type |cffffffff/honorlog|r or |cffffffff/hl|r for options.")
+    self:SayVersionChange(freshInstall)
+end
+
+-- One line after an update, naming the version and pointing to the window; a new install says nothing.
+function HonorLog:SayVersionChange(freshInstall)
+    local settings = self.db and self.db.settings
+    if not settings then return end
+    local version
+    if C_AddOns and C_AddOns.GetAddOnMetadata then
+        version = C_AddOns.GetAddOnMetadata(ADDON_NAME, "Version")
+    elseif GetAddOnMetadata then
+        version = GetAddOnMetadata(ADDON_NAME, "Version")
+    end
+    if type(version) ~= "string" or version == "" then return end
+    if settings.lastSeenVersion ~= version then
+        if not freshInstall then
+            sayf("Updated to version %s. Type /honorlog to open the window.", version)
+        end
+        settings.lastSeenVersion = version
+    end
 end
 
 --------------------------------------------------------------------------------
@@ -403,7 +431,6 @@ function HonorLog:OnBattlegroundEnter(bgType, mapID, name)
     if not num(lastHK) then lastHK = nil end
 
     if self.UpdateMainFrame then self:UpdateMainFrame() end
-    print("|cff00ff00[HonorLog]|r Entered " .. self:GetBGDisplayName(bgType) .. " - tracking started")
     dbg("BG entry:", bgType, "snapshot honor", tostring(match.snapshot.honor))
     SaveBGState()
 end
@@ -698,10 +725,10 @@ ArmFinish = function(m, delay)
 end
 
 local function ResultLabel(result)
-    if result == "win" then return "|cff00ff00Victory|r" end
-    if result == "loss" then return "|cffff0000Defeat|r" end
-    if result == "draw" then return "|cffffd700Draw|r" end
-    return "|cff999999Left early|r"
+    if result == "win" then return L["|cff00ff00Victory|r"] end
+    if result == "loss" then return L["|cffff0000Defeat|r"] end
+    if result == "draw" then return L["|cffffd700Draw|r"] end
+    return L["|cff999999Left early|r"]
 end
 
 FinalizeMatch = function(reason)
@@ -782,11 +809,13 @@ FinalizeMatch = function(reason)
     dbg("RECORDING", bgType, result, "honor", honor, "marks", marks, "rank", rankPoints, "via", reason)
     local ok, err = pcall(HonorLog.RecordGame, HonorLog, bgType, result == "win", duration, honor, marks, extra)
     if not ok then
-        print("|cffff0000[HonorLog ERROR]|r RecordGame failed: " .. tostring(err))
+        print(ERROR_PREFIX .. string.format(L["Could not save the game: %s"], tostring(err)))
     else
-        print(string.format("|cff00ff00[HonorLog]|r %s in %s - %s, +%d honor, +%d marks, +%d rank points",
-            ResultLabel(result), HonorLog:GetBGDisplayName(bgType), HonorLog:FormatDuration(duration),
-            honor, marks, rankPoints))
+        if HonorLog.db.settings.chatAfterGame ~= false then
+            sayf("%s in %s, %s: +%d honor, +%d marks, +%d Rank Points",
+                ResultLabel(result), HonorLog:GetBGDisplayName(bgType), HonorLog:FormatDuration(duration),
+                honor, marks, rankPoints)
+        end
         local zeroLine = HonorLog.Rank and HonorLog.Rank:TakeZeroPointLine(bgType)
         if zeroLine then HonorLog:Say(zeroLine) end
     end
@@ -824,7 +853,7 @@ function HonorLog:CheckHonorCap()
     if quantity >= cap * pct / 100 then
         if not char.honorCapWarned then
             char.honorCapWarned = true
-            local text = string.format("Honor cap: %s of %s (%d%%). Spend honor before it is wasted.",
+            local text = string.format(L["Honor cap: %s of %s (%d%%). Spend honor before it is wasted."],
                 tostring(quantity), tostring(cap), math.floor(quantity / cap * 100))
             -- the honor cap card says it on screen when it is switched on
             HonorLog:Announce(text, nil, nil, nil, HonorLog.Moments and HonorLog.Moments:Shows("honorCap"))
@@ -1201,7 +1230,7 @@ function HonorLog:HandleSlashCommand(msg)
         local resetType = arg:lower()
         if resetType == "today" or resetType == "session" then
             self:ResetSession()
-            print("|cff00ff00HonorLog|r Today's stats reset.")
+            sayf("Today's stats reset.")
         elseif resetType == "character" or resetType == "char" then
             -- Reset character battleground stats
             for bgType, _ in pairs(self.db.char.battlegrounds) do
@@ -1218,7 +1247,7 @@ function HonorLog:HandleSlashCommand(msg)
             if self.UpdateMainFrame then
                 self:UpdateMainFrame()
             end
-            print("|cff00ff00HonorLog|r Character stats reset.")
+            sayf("Character stats reset.")
         elseif resetType == "account" then
             -- Reset account-wide battleground stats
             for bgType, _ in pairs(self.db.global.battlegrounds) do
@@ -1230,9 +1259,9 @@ function HonorLog:HandleSlashCommand(msg)
             if self.UpdateMainFrame then
                 self:UpdateMainFrame()
             end
-            print("|cff00ff00HonorLog|r Account stats reset.")
+            sayf("Account stats reset.")
         else
-            print("|cff00ff00HonorLog|r Usage: /honorlog reset [today|character|account]")
+            sayf("Usage: /honorlog reset [today|character|account]")
         end
     elseif cmd == "vendor" then
         if arg:lower() == "clear" then
@@ -1250,12 +1279,12 @@ function HonorLog:HandleSlashCommand(msg)
     elseif cmd == "view" then
         if arg == "character" or arg == "char" then
             self:SetSetting("viewMode", "character")
-            print("|cff00ff00HonorLog|r Now showing character stats.")
+            sayf("Now showing character stats.")
         elseif arg == "account" then
             self:SetSetting("viewMode", "account")
-            print("|cff00ff00HonorLog|r Now showing account-wide stats.")
+            sayf("Now showing account-wide stats.")
         else
-            print("|cff00ff00HonorLog|r Usage: /honorlog view [character|account]")
+            sayf("Usage: /honorlog view [character|account]")
         end
         if self.UpdateMainFrame then
             self:UpdateMainFrame()
@@ -1263,36 +1292,36 @@ function HonorLog:HandleSlashCommand(msg)
     elseif cmd == "minimap" then
         self:ToggleMinimapButton()
         local shown = self:IsMinimapButtonShown()
-        print("|cff00ff00HonorLog|r Minimap button: " .. (shown and "shown" or "hidden"))
+        HonorLog:Say(shown and L["Minimap button shown."] or L["Minimap button hidden."])
     elseif cmd == "debug" then
         debugMode = not debugMode
-        print("|cff00ff00HonorLog|r Debug mode: " .. (debugMode and "ON" or "OFF"))
+        print("|cff00ff00HonorLog|r Debug mode: " .. (debugMode and "ON" or "OFF")) -- debug
         if debugMode then
-            print("|cff00ff00HonorLog|r Current state:")
-            print("  InBG: " .. tostring(match ~= nil))
-            print("  BG: " .. tostring(match and match.bgType))
-            print("  Completed: " .. tostring(match and match.completed) .. ", result: " .. tostring(match and match.result))
-            print("  Scoreboard: " .. tostring(match and match.sbState))
-            print("  StartTime: " .. tostring(match and match.startTime))
+            print("|cff00ff00HonorLog|r Current state:") -- debug
+            print("  InBG: " .. tostring(match ~= nil)) -- debug
+            print("  BG: " .. tostring(match and match.bgType)) -- debug
+            print("  Completed: " .. tostring(match and match.completed) .. ", result: " .. tostring(match and match.result)) -- debug
+            print("  Scoreboard: " .. tostring(match and match.sbState)) -- debug
+            print("  StartTime: " .. tostring(match and match.startTime)) -- debug
             -- Try to detect BG
             local detected = self:DetectBattleground()
-            print("  Detected BG: " .. tostring(detected))
-            print("  GetBattlefieldWinner: " .. tostring(call(GetBattlefieldWinner)))
+            print("  Detected BG: " .. tostring(detected)) -- debug
+            print("  GetBattlefieldWinner: " .. tostring(call(GetBattlefieldWinner))) -- debug
             -- Show session data
-            print("  Session wasLogout: " .. tostring(self.db.char.wasLogout))
+            print("  Session wasLogout: " .. tostring(self.db.char.wasLogout)) -- debug
         end
     elseif cmd == "status" then
         -- Show current tracking status
-        print("|cff00ff00HonorLog Status:|r")
-        print("  In BG: " .. tostring(match ~= nil))
-        print("  Current BG: " .. tostring(match and match.bgType))
-        print("  Match complete: " .. tostring(match and match.completed) .. ", recorded: " .. tostring(match and match.recorded))
+        print("|cff00ff00HonorLog Status:|r") -- debug
+        print("  In BG: " .. tostring(match ~= nil)) -- debug
+        print("  Current BG: " .. tostring(match and match.bgType)) -- debug
+        print("  Match complete: " .. tostring(match and match.completed) .. ", recorded: " .. tostring(match and match.recorded)) -- debug
         local detected = self:DetectBattleground()
-        print("  Detected BG: " .. tostring(detected))
+        print("  Detected BG: " .. tostring(detected)) -- debug
         local session = self:GetTotalSessionStats()
-        print("  Session games: " .. session.played)
+        print("  Session games: " .. session.played) -- debug
         -- Show per-BG session breakdown
-        print("  |cffffd700Session breakdown:|r")
+        print("  |cffffd700Session breakdown:|r") -- debug
         for bgType, s in pairs(self.db.char.session) do
             if s.played then
                 print(string.format("    %s: %d played, %d wins, %d losses, %d draws, %d left", bgType, s.played or 0, s.wins or 0, s.losses or 0, s.draws or 0, s.left or 0))
@@ -1303,21 +1332,21 @@ function HonorLog:HandleSlashCommand(msg)
         local subCmd = arg:lower()
         if subCmd == "kill" then
             self:RecordWorldKill("Testplayer", "WARRIOR", false)
-            print("|cff00ff00HonorLog|r Test world kill recorded")
+            print("|cff00ff00HonorLog|r Test world kill recorded") -- debug
         elseif subCmd == "death" then
             self:RecordWorldDeath("Testplayer", "WARRIOR")
-            print("|cff00ff00HonorLog|r Test world death recorded")
+            print("|cff00ff00HonorLog|r Test world death recorded") -- debug
         else
             local bgType = arg:upper()
             if bgType == "" then bgType = "WSG" end
             if self.Battlegrounds[bgType] and bgType ~= "EOTS" then
                 self:RecordGame(bgType, true, 600, 100, 3, { result = "win" })
-                print("|cff00ff00HonorLog|r Test game recorded: " .. bgType .. " WIN")
+                print("|cff00ff00HonorLog|r Test game recorded: " .. bgType .. " WIN") -- debug
             else
-                print("|cff00ff00HonorLog|r Usage:")
-                print("  /honorlog test [AV|AB|WSG|DI] - Record test BG win")
-                print("  /honorlog test kill - Record test world kill")
-                print("  /honorlog test death - Record test world death")
+                print("|cff00ff00HonorLog|r Usage:") -- debug
+                print("  /honorlog test [AV|AB|WSG|DI] - Record test BG win") -- debug
+                print("  /honorlog test kill - Record test world kill") -- debug
+                print("  /honorlog test death - Record test world death") -- debug
             end
         end
     elseif cmd == "goals" or cmd == "goal" then
@@ -1347,38 +1376,38 @@ function HonorLog:HandleSlashCommand(msg)
                 local success, err = self:AddGoal(itemID)
                 if success then
                     local item = self:GetGearItem(itemID)
-                    print("|cff00ff00[HonorLog]|r Added goal: " .. (item and item.name or "Item " .. itemID))
+                    HonorLog:Say(string.format(L["Added goal: %s"], item and item.name or string.format(L["Item %d"], itemID)))
                 else
-                    print("|cffff0000[HonorLog]|r " .. (err or "Could not add goal"))
+                    print(ERROR_PREFIX .. (err or L["Could not add the goal."]))
                 end
             else
-                print("|cff00ff00HonorLog|r Usage: /honorlog goal add [itemlink or itemID]")
+                sayf("Usage: /honorlog goal add [itemlink or itemID]")
             end
         elseif subCmd == "list" then
             -- List current goals
             local goals = self:GetAllGoalsProgress()
             if #goals == 0 then
-                print("|cff00ff00[HonorLog]|r No goals set. Use /honorlog goal add to add one.")
+                sayf("No goals set. Use /honorlog goal add to add one.")
             else
-                print("|cff00ff00[HonorLog Goals]|r (" .. #goals .. " goals)")
+                sayf("Goals: %d", #goals)
                 for i, goal in ipairs(goals) do
                     local statusColor = goal.isComplete and "|cff00ff00" or "|cffffff00"
                     local status
                     if goal.isComplete then
-                        status = "READY"
+                        status = L["ready"]
                     else
                         local pieces = {}
                         for _, row in ipairs(goal.missing) do
-                            if row.kind == "honor" then pieces[#pieces + 1] = string.format("%d honor", row.remaining)
-                            elseif row.kind == "marks" then pieces[#pieces + 1] = string.format("%d %s marks", row.remaining, row.bg)
-                            elseif row.kind == "gold" then pieces[#pieces + 1] = "gold"
+                            if row.kind == "honor" then pieces[#pieces + 1] = string.format(L["%d honor"], row.remaining)
+                            elseif row.kind == "marks" then pieces[#pieces + 1] = string.format(L["%d %s marks"], row.remaining, row.bg)
+                            elseif row.kind == "gold" then pieces[#pieces + 1] = L["gold"]
                             elseif row.kind == "level" then pieces[#pieces + 1] = string.format(L["Level %d"], row.needed)
-                            elseif row.kind == "rank" then pieces[#pieces + 1] = "rank " .. row.needed
-                            elseif row.kind == "rep" then pieces[#pieces + 1] = (row.standingName or "standing") .. " rep" end
+                            elseif row.kind == "rank" then pieces[#pieces + 1] = string.format(L["Rank %d"], row.needed)
+                            elseif row.kind == "rep" then pieces[#pieces + 1] = string.format(L["%s reputation"], row.standingName or L["standing"]) end
                         end
-                        status = "needs " .. table.concat(pieces, ", ")
-                        if goal.readyDate then status = status .. ", ready " .. date("%b %d", goal.readyDate)
-                        elseif goal.readyText then status = status .. ", " .. goal.readyText end
+                        status = string.format(L["needs %s"], table.concat(pieces, ", "))
+                        if goal.readyDate then status = status .. ", " .. string.format(L["ready %s"], date("%b %d", goal.readyDate))
+                        elseif goal.readyText then status = status .. ". " .. goal.readyText end
                     end
                     print(string.format("  %d. %s%s|r - %s", i, statusColor, goal.name, status))
                 end
@@ -1386,7 +1415,7 @@ function HonorLog:HandleSlashCommand(msg)
         elseif subCmd == "clear" then
             -- Clear all goals
             self.db.char.goals.items = {}
-            print("|cff00ff00[HonorLog]|r All goals cleared.")
+            sayf("All goals cleared.")
             self:UpdateGoalsPanel()
         elseif subCmd == "vendor" then
             self:ShowVendorForArg(subArg)
@@ -1395,48 +1424,48 @@ function HonorLog:HandleSlashCommand(msg)
         elseif subCmd == "advice" then
             local advice = self:GetHonorCapAdvice()
             if advice then
-                print(string.format("|cffffd700[HonorLog]|r Honor %d of %d: %s", advice.current, advice.cap, advice.text))
+                sayf("Honor %d of %d: %s", advice.current, advice.cap, advice.text)
                 if advice.buyable and #advice.buyable > 0 then
                     print(L["You could buy right now:"])
                     for _, entry in ipairs(advice.buyable) do
-                        local cost = { string.format("%s honor", BreakUpLargeNumbers(entry.honor)) }
-                        for bgType, count in pairs(entry.marks or {}) do cost[#cost + 1] = string.format("%d %s marks", count, bgType) end
+                        local cost = { string.format(L["%s honor"], BreakUpLargeNumbers(entry.honor)) }
+                        for bgType, count in pairs(entry.marks or {}) do cost[#cost + 1] = string.format(L["%d %s marks"], count, bgType) end
                         if entry.gold > 0 then cost[#cost + 1] = self:FormatMoney(entry.gold) end
-                        print(string.format("  %s (%s)", entry.name or ("item " .. entry.itemID), table.concat(cost, ", ")))
+                        print(string.format("  %s (%s)", entry.name or string.format(L["Item %d"], entry.itemID), table.concat(cost, ", ")))
                     end
                 elseif advice.blocked then
                     print(L["Nothing in the database is buyable for this character right now."])
                 end
             else
-                print("|cff00ff00[HonorLog]|r No honor-cap advice right now.")
+                sayf("No honor cap advice right now.")
             end
         else
-            print("|cff00ff00HonorLog|r Goal commands:")
-            print("  |cffffffff/honorlog goal|r - Show goals panel")
-            print("  |cffffffff/honorlog goal add [itemlink]|r - Add a goal")
-            print("  |cffffffff/honorlog goal list|r - List current goals")
-            print("  |cffffffff/honorlog goal clear|r - Clear all goals")
-            print("  |cffffffff/honorlog goal picker|r - Open goal picker")
-            print("  |cffffffff/honorlog goal advice|r - What to spend before honor caps")
-            print("  |cffffffff/honorlog vendor [item name or goal number]|r - Show the vendor on the map")
+            sayf("Goal commands:")
+            print(string.format(HELP_LINE, "/honorlog goal", L["Show the goals panel"]))
+            print(string.format(HELP_LINE, "/honorlog goal add [itemlink]", L["Add a goal"]))
+            print(string.format(HELP_LINE, "/honorlog goal list", L["List your goals"]))
+            print(string.format(HELP_LINE, "/honorlog goal clear", L["Clear all goals"]))
+            print(string.format(HELP_LINE, "/honorlog goal picker", L["Open the goal picker"]))
+            print(string.format(HELP_LINE, "/honorlog goal advice", L["What to spend before honor caps"]))
+            print(string.format(HELP_LINE, "/honorlog vendor [item name or goal number]", L["Show the vendor on the map"]))
         end
     elseif cmd == "currency" or cmd == "cur" then
         -- Diagnostic: show current honor and marks detection
-        print("|cff00ff00HonorLog Currency Diagnostic:|r")
+        print("|cff00ff00HonorLog Currency Diagnostic:|r") -- debug
 
         -- Honor APIs
-        print("|cffffd700Honor APIs:|r")
-        print("  GetHonorCurrency exists: " .. tostring(GetHonorCurrency ~= nil))
-        print("  GetPVPCurrency exists: " .. tostring(GetPVPCurrency ~= nil))
-        print("  C_CurrencyInfo exists: " .. tostring(C_CurrencyInfo ~= nil))
+        print("|cffffd700Honor APIs:|r") -- debug
+        print("  GetHonorCurrency exists: " .. tostring(GetHonorCurrency ~= nil)) -- debug
+        print("  GetPVPCurrency exists: " .. tostring(GetPVPCurrency ~= nil)) -- debug
+        print("  C_CurrencyInfo exists: " .. tostring(C_CurrencyInfo ~= nil)) -- debug
 
         if GetHonorCurrency then
             local honor = GetHonorCurrency()
-            print("  GetHonorCurrency() = " .. tostring(honor))
+            print("  GetHonorCurrency() = " .. tostring(honor)) -- debug
         end
         if GetPVPCurrency then
             local _, honor = GetPVPCurrency()
-            print("  GetPVPCurrency() = " .. tostring(honor))
+            print("  GetPVPCurrency() = " .. tostring(honor)) -- debug
         end
         if C_CurrencyInfo and C_CurrencyInfo.GetCurrencyInfo then
             -- Try common honor currency IDs
@@ -1451,11 +1480,11 @@ function HonorLog:HandleSlashCommand(msg)
         end
 
         -- Our wrapper functions
-        print("|cff00ff00HonorLog Values:|r")
-        print("  GetCurrentHonor() = " .. tostring(self:GetCurrentHonor()))
+        print("|cff00ff00HonorLog Values:|r") -- debug
+        print("  GetCurrentHonor() = " .. tostring(self:GetCurrentHonor())) -- debug
 
         -- Marks
-        print("|cff55bbffMarks:|r")
+        print("|cff55bbffMarks:|r") -- debug
         local markItems = self.BG_MARK_ITEMS
         if markItems then
             for bgType, itemID in pairs(markItems) do
@@ -1466,11 +1495,11 @@ function HonorLog:HandleSlashCommand(msg)
                     itemName and (" - " .. itemName) or " - (item not cached)"))
             end
         else
-            print("  BG_MARK_ITEMS not defined!")
+            print("  BG_MARK_ITEMS not defined!") -- debug
         end
 
         -- Check bag contents for marks manually
-        print("|cff888888Scanning bags for mark items...|r")
+        print("|cff888888Scanning bags for mark items...|r") -- debug
         local foundMarks = false
         for bag = 0, 4 do
             local numSlots
@@ -1508,35 +1537,35 @@ function HonorLog:HandleSlashCommand(msg)
             end
         end
         if not foundMarks then
-            print("  No mark items found in bags")
+            print("  No mark items found in bags") -- debug
         end
 
-        print("|cff888888Tip: If values show 0 but you have currency, please report which APIs are available.|r")
+        print("|cff888888Tip: If values show 0 but you have currency, please report which APIs are available.|r") -- debug
     elseif cmd == "resize" then
         local subCmd = arg:lower()
         if subCmd == "reset" or subCmd == "" then
             self:ResetFrameSize()
         elseif subCmd == "toggle" then
             self.db.settings.frameResizable = not self.db.settings.frameResizable
-            print("|cff40d860HonorLog|r Frame resizing " .. (self.db.settings.frameResizable and "enabled" or "disabled"))
+            HonorLog:Say(self.db.settings.frameResizable and L["Frame resizing is on."] or L["Frame resizing is off."])
             if self.mainFrame and self.mainFrame.UpdateResizeGrip then
                 self.mainFrame:UpdateResizeGrip()
             end
         else
-            print("|cff00ff00HonorLog|r Resize commands:")
-            print("  |cffffffff/honorlog resize|r - Reset frame size to default")
-            print("  |cffffffff/honorlog resize toggle|r - Toggle resizing on/off")
+            sayf("Resize commands:")
+            print(string.format(HELP_LINE, "/honorlog resize", L["Reset the frame to its default size"]))
+            print(string.format(HELP_LINE, "/honorlog resize toggle", L["Turn resizing on or off"]))
         end
     elseif cmd == "history" then
         local list = self:GetHistory(self.db.settings.viewMode, tonumber(arg) or 10)
-        if #list == 0 then print("|cff00ff00HonorLog|r No games recorded yet.") end
+        if #list == 0 then sayf("No games recorded yet.") end
         for _, entry in ipairs(list) do
             print(date("%m-%d %H:%M ", entry.timestamp or 0) .. self:FormatHistoryRow(entry))
         end
     elseif cmd == "honor" then
         local h = self:GetHonorSummary()
-        print(string.format("|cff00ff00HonorLog|r Honor: today %d, this week %d, this session %d (%d/hr). Now %d of %d (%.0f%%).",
-            h.today, h.week, h.session, h.perHour, h.current, h.cap, h.percent))
+        sayf("Honor: today %d, this week %d, this session %d (about %d an hour). Now %d of %d (%.0f%%).",
+            h.today, h.week, h.session, h.perHour, h.current, h.cap, h.percent)
     elseif cmd == "cap" then
         local value = arg:lower()
         if value == "on" or value == "off" then
@@ -1544,8 +1573,8 @@ function HonorLog:HandleSlashCommand(msg)
         elseif tonumber(value) then
             self.db.settings.honorCapWarnPct = math.max(1, math.min(100, tonumber(value)))
         end
-        print(string.format("|cff00ff00HonorLog|r Honor cap warning %s at %d%% of the cap. Usage: /honorlog cap [on|off|percent]",
-            self.db.settings.honorCapWarning == false and "OFF" or "ON", self.db.settings.honorCapWarnPct or 90))
+        sayf("Honor cap warning is %s at %d%% of the cap. Usage: /honorlog cap [on|off|percent]",
+            self.db.settings.honorCapWarning == false and L["off"] or L["on"], self.db.settings.honorCapWarnPct or 90)
     elseif cmd == "moment" then
         if self.Moments then self.Moments:Demo(arg) end
     elseif cmd == "probe" then
@@ -1569,13 +1598,13 @@ function HonorLog:HandleSlashCommand(msg)
         end
     elseif cmd == "scangoals" then
         -- Debug: scan goals and show what's happening
-        print("|cff00ff00HonorLog Goal Scan Debug:|r")
+        print("|cff00ff00HonorLog Goal Scan Debug:|r") -- debug
         local goals = self.db.char.goals.items or {}
-        print("  Active goals: " .. #goals)
+        print("  Active goals: " .. #goals) -- debug
 
         for i, goal in ipairs(goals) do
             local itemName = GetItemInfo(goal.itemID) or "Unknown"
-            print(string.format("  %d. %s (ID: %d)", i, itemName, goal.itemID))
+            print(string.format("  %d. %s (ID: %d)", i, itemName, goal.itemID)) -- debug
 
             -- Check bags
             local foundInBag = false
@@ -1596,7 +1625,7 @@ function HonorLog:HandleSlashCommand(msg)
                     end
 
                     if slotItemID == goal.itemID then
-                        print(string.format("     FOUND in bag %d slot %d!", bag, slot))
+                        print(string.format("     FOUND in bag %d slot %d!", bag, slot)) -- debug
                         foundInBag = true
                     end
                 end
@@ -1607,66 +1636,66 @@ function HonorLog:HandleSlashCommand(msg)
             for slot = 1, 19 do
                 local equippedItemID = GetInventoryItemID("player", slot)
                 if equippedItemID == goal.itemID then
-                    print(string.format("     FOUND equipped in slot %d!", slot))
+                    print(string.format("     FOUND equipped in slot %d!", slot)) -- debug
                     foundEquipped = true
                 end
             end
 
             if not foundInBag and not foundEquipped then
-                print("     Not found in bags or equipped")
+                print("     Not found in bags or equipped") -- debug
             end
         end
 
         -- Force a scan
-        print("|cff00ff00Forcing scan...|r")
+        print("|cff00ff00Forcing scan...|r") -- debug
         local acquired = self:ScanGoalsForAcquiredItems()
-        print("  Items auto-completed: " .. acquired)
+        print("  Items auto-completed: " .. acquired) -- debug
     else
-        print("|cff00ff00HonorLog|r Unknown command. Type /honorlog help for options.")
+        sayf("Unknown command. Type /honorlog help for options.")
     end
 end
 
 function HonorLog:PrintHelp()
-    print("|cff00ff00HonorLog Commands:|r (also: /hl)")
-    print("  |cffffffff/honorlog|r - Open or close the HonorLog window")
-    print("  |cffffffff/honorlog mini|r - Show or hide the small tracker frame")
-    print("  |cffffffff/honorlog stats [bg]|r - Print stats summary")
-    print("  |cffffffff/honorlog reset today|r - Reset today's stats")
-    print("  |cffffffff/honorlog reset character|r - Reset character stats")
-    print("  |cffffffff/honorlog reset account|r - Reset account-wide stats")
-    print("  |cffffffff/honorlog export [text|csv]|r - Export stats")
-    print("  |cffffffff/honorlog view [character|account]|r - Switch view mode")
-    print("  |cffffffff/honorlog goal|r - Show goals panel")
-    print("  |cffffffff/honorlog goal add [itemlink]|r - Add gear goal")
-    print("  |cffffffff/honorlog goal list|r - List current goals")
-    print("  |cffffffff/honorlog goal clear|r - Clear all goals")
-    print("  |cffffffff/honorlog minimap|r - Toggle minimap button")
-    print("  |cffffffff/honorlog resize|r - Reset frame to default size")
-    print("  |cffffffff/honorlog resize toggle|r - Enable/disable resizing")
-    print("  |cffffffff/honorlog config|r - Open options")
-    print("  |cffffffff/honorlog status|r - Show tracking status")
-    print("  |cffffffff/honorlog debug|r - Toggle debug mode")
-    print("  |cffffffff/honorlog currency|r - Show currency diagnostic")
-    print("  |cffffffff/honorlog test [bg]|r - Test record a game")
-    print("  |cffffffff/honorlog history [n]|r - Recent games")
-    print("  |cffffffff/honorlog honor|r - Honor today, this week and this session")
-    print("  |cffffffff/honorlog cap [on|off|percent]|r - Honor cap warning")
-    print("  |cffffffff/honorlog rank [n]|r - PvP rank summary, or the plan to rank n")
-    print("  |cffffffff/honorlog moment [report|rank|cap|recap [week]]|r - Show a pop-up card now")
-    print("  |cffffffff/honorlog probe [on|off|status|clear]|r - Record what PvP data the client exposes (dev)")
-    print("  |cffffffff/honorlog probe guild|r or |cffffffffgroup|r - Send one hidden test message and report whether sharing works (dev)")
-    print("  |cffffffff/honorlog probe ui|r - Record which Blizzard templates and art this client has (dev)")
-    print("  |cffffffff/honorlog vendor [item, goal number or clear]|r - Show a gear vendor on the map, or clear the pins")
-    print("  |cffffffff/honorlog scan|r - Scan current PvP vendor (dev)")
-    print("  |cffffffff/honorlog scan export|r - Export scanned data as Lua")
-    print("  |cffffffff/honorlog help|r - Show this help")
+    sayf("Commands (also /hl):")
+    print(string.format(HELP_LINE, "/honorlog", L["Open or close the HonorLog window"]))
+    print(string.format(HELP_LINE, "/honorlog mini", L["Show or hide the small tracker frame"]))
+    print(string.format(HELP_LINE, "/honorlog stats [bg]", L["Print a stats summary"]))
+    print(string.format(HELP_LINE, "/honorlog reset today", L["Reset today's stats"]))
+    print(string.format(HELP_LINE, "/honorlog reset character", L["Reset character stats"]))
+    print(string.format(HELP_LINE, "/honorlog reset account", L["Reset account-wide stats"]))
+    print(string.format(HELP_LINE, "/honorlog export [text|csv]", L["Export stats"]))
+    print(string.format(HELP_LINE, "/honorlog view [character|account]", L["Switch the view mode"]))
+    print(string.format(HELP_LINE, "/honorlog goal", L["Show the goals panel"]))
+    print(string.format(HELP_LINE, "/honorlog goal add [itemlink]", L["Add a gear goal"]))
+    print(string.format(HELP_LINE, "/honorlog goal list", L["List your goals"]))
+    print(string.format(HELP_LINE, "/honorlog goal clear", L["Clear all goals"]))
+    print(string.format(HELP_LINE, "/honorlog minimap", L["Show or hide the minimap button"]))
+    print(string.format(HELP_LINE, "/honorlog resize", L["Reset the frame to its default size"]))
+    print(string.format(HELP_LINE, "/honorlog resize toggle", L["Turn resizing on or off"]))
+    print(string.format(HELP_LINE, "/honorlog config", L["Open the options"]))
+    print(string.format(HELP_LINE, "/honorlog status", L["Show the tracking status"]))
+    print(string.format(HELP_LINE, "/honorlog debug", L["Turn debug mode on or off"]))
+    print(string.format(HELP_LINE, "/honorlog currency", L["Show the currency diagnostic"]))
+    print(string.format(HELP_LINE, "/honorlog test [bg]", L["Record a test game"]))
+    print(string.format(HELP_LINE, "/honorlog history [n]", L["Recent games"]))
+    print(string.format(HELP_LINE, "/honorlog honor", L["Honor today, this week and this session"]))
+    print(string.format(HELP_LINE, "/honorlog cap [on|off|percent]", L["Honor cap warning"]))
+    print(string.format(HELP_LINE, "/honorlog rank [n]", L["Rank summary, or the plan to rank n"]))
+    print(string.format(HELP_LINE, "/honorlog moment [report|rank|cap|recap [week]]", L["Show a card now"]))
+    print(string.format(HELP_LINE, "/honorlog probe [on|off|status|clear]", L["Record what PvP data the client exposes (for developers)"]))
+    print(string.format(HELP_LINE, "/honorlog probe guild|r or |cffffffffgroup", L["Send one hidden test message and report whether sharing works (for developers)"]))
+    print(string.format(HELP_LINE, "/honorlog probe ui", L["Record which Blizzard templates and art this client has (for developers)"]))
+    print(string.format(HELP_LINE, "/honorlog vendor [item, goal number or clear]", L["Show a gear vendor on the map, or clear the pins"]))
+    print(string.format(HELP_LINE, "/honorlog scan", L["Scan the current PvP vendor (for developers)"]))
+    print(string.format(HELP_LINE, "/honorlog scan export", L["Export scanned data as Lua"]))
+    print(string.format(HELP_LINE, "/honorlog help", L["Show this help"]))
 end
 
 function HonorLog:PrintStats(bgFilter)
     local scope = self.db.settings.viewMode
-    local scopeLabel = scope == "account" and "Account" or "Character"
+    local scopeLabel = scope == "account" and L["Account"] or L["Character"]
 
-    print("|cff00ff00=== HonorLog Summary (" .. scopeLabel .. ") ===|r")
+    sayf("Summary (%s)", scopeLabel)
 
     local bgTypes = self:GetAllBattlegrounds()
     if bgFilter and bgFilter ~= "" then
@@ -1682,13 +1711,13 @@ function HonorLog:PrintStats(bgFilter)
         local session = self:GetSessionStats(bgType)
 
         if stats.played > 0 or session.played > 0 then
-            print(string.format("|cffffd700%s:|r %d played (%d-%d, %d draws, %d left) %.1f%% WR, Avg %s",
+            print(string.format(L["|cffffd700%s:|r %d played (%d-%d, %d draws, %d left), %.1f%% won, average %s"],
                 self:GetBGShortName(bgType), stats.played, stats.wins, stats.losses, stats.draws or 0, stats.left or 0,
                 derived.winrate, self:FormatDuration(derived.avgDuration)))
-            print(string.format("  Honor: %d lifetime | Marks: %d lifetime",
+            print(string.format(L["  Honor: %d lifetime, marks: %d lifetime"],
                 stats.honorLifetime, stats.marksLifetime))
             if session.played > 0 then
-                print(string.format("  Today: %d-%d (%.1f%%), +%d honor, +%d marks",
+                print(string.format(L["  Today: %d-%d (%.1f%%), +%d honor, +%d marks"],
                     session.wins, session.losses, derived.sessionWinrate,
                     session.honor, session.marks))
             end
@@ -1697,7 +1726,7 @@ function HonorLog:PrintStats(bgFilter)
 
     local totalSession = self:GetTotalSessionStats()
     if totalSession.played > 0 then
-        print(string.format("|cff00ff00Today:|r %d games, %d-%d (%.1f%%), +%d honor, +%d marks",
+        print(string.format(L["|cff00ff00Today:|r %d games, %d-%d (%.1f%%), +%d honor, +%d marks"],
             totalSession.played, totalSession.wins, totalSession.losses,
             totalSession.winrate, totalSession.honor, totalSession.marks))
     end
@@ -1706,10 +1735,10 @@ function HonorLog:PrintStats(bgFilter)
     local worldStats = self:GetWorldPvPStats(scope)
     local worldSession = self:GetSessionWorldPvPStats()
     if worldStats.kills > 0 or worldStats.deaths > 0 or worldSession.kills > 0 or worldSession.deaths > 0 then
-        print(string.format("|cff888888World PvP:|r %d kills (%d unattributed), %d deaths (lifetime)",
+        print(string.format(L["|cff888888World PvP:|r %d kills (%d unattributed), %d deaths (lifetime)"],
             worldStats.kills, worldStats.unknownKills or 0, worldStats.deaths))
         if worldSession.kills > 0 or worldSession.deaths > 0 then
-            print(string.format("  Today: %d kills, %d deaths",
+            print(string.format(L["  Today: %d kills, %d deaths"],
                 worldSession.kills, worldSession.deaths))
         end
     end
@@ -1813,25 +1842,25 @@ function HonorLog:UpdateLDB()
             text = string.format("|cffffd700%s|r %d-%d (%.0f%%)",
                 self:GetBGShortName(currentBG), sessionBG.wins, sessionBG.losses, wr)
         else
-            text = string.format("|cffffd700%s|r In Progress", self:GetBGShortName(currentBG))
+            text = string.format(L["|cffffd700%s|r in progress"], self:GetBGShortName(currentBG))
         end
     elseif session.played > 0 then
         text = string.format("%d-%d (%.0f%%) +%dH",
             session.wins, session.losses, session.winrate, session.honor)
     else
-        text = "No games"
+        text = L["No games"]
     end
 
     self.ldb.text = text
 end
 
 function HonorLog:BuildLDBTooltip(tooltip)
-    tooltip:AddLine("HonorLog", 0, 1, 0)
+    tooltip:AddLine(L["HonorLog"], 0, 1, 0)
     tooltip:AddLine(" ")
 
     local scope = self.db.settings.viewMode
-    local scopeLabel = scope == "account" and "Account-Wide" or "Character"
-    tooltip:AddLine(scopeLabel .. " Stats:", 1, 0.82, 0)
+    local scopeLabel = scope == "account" and L["Account-wide stats:"] or L["Character stats:"]
+    tooltip:AddLine(scopeLabel, 1, 0.82, 0)
 
     for _, bgType in ipairs(self:GetAllBattlegrounds()) do
         local stats = self:GetBGStats(bgType, scope)
@@ -1851,10 +1880,10 @@ function HonorLog:BuildLDBTooltip(tooltip)
     local session = self:GetTotalSessionStats()
     if session.played > 0 then
         tooltip:AddLine(" ")
-        tooltip:AddLine("Today:", 1, 0.82, 0)
+        tooltip:AddLine(L["Today:"], 1, 0.82, 0)
         local color = session.winrate >= 50 and "|cff00ff00" or "|cffff0000"
         tooltip:AddDoubleLine(
-            "Games",
+            L["Games"],
             string.format("%s%d-%d (%.0f%%)|r", color, session.wins, session.losses, session.winrate),
             1, 1, 1,
             1, 1, 1
@@ -1862,12 +1891,12 @@ function HonorLog:BuildLDBTooltip(tooltip)
         -- Honor with hourly rate
         local honorText = string.format("+%d", session.honor)
         if session.hourlyRate > 0 then
-            honorText = string.format("+%d |cff888888(%d/hr)|r", session.honor, session.hourlyRate)
+            honorText = string.format(L["+%d |cff888888(%d an hour)|r"], session.honor, session.hourlyRate)
         end
-        tooltip:AddDoubleLine("Honor", honorText, 1, 1, 1, 1, 0.82, 0)
-        tooltip:AddDoubleLine("Marks", string.format("+%d", session.marks), 1, 1, 1, 0.5, 0.5, 1)
+        tooltip:AddDoubleLine(L["Honor"], honorText, 1, 1, 1, 1, 0.82, 0)
+        tooltip:AddDoubleLine(L["Marks"], string.format("+%d", session.marks), 1, 1, 1, 0.5, 0.5, 1)
         if session.draws > 0 or session.left > 0 then
-            tooltip:AddDoubleLine("Draws / left early", string.format("%d / %d", session.draws, session.left), 1, 1, 1, 0.7, 0.7, 0.7)
+            tooltip:AddDoubleLine(L["Draws / left early"], string.format("%d / %d", session.draws, session.left), 1, 1, 1, 0.7, 0.7, 0.7)
         end
 
         -- World PvP today
@@ -1877,38 +1906,38 @@ function HonorLog:BuildLDBTooltip(tooltip)
             if worldSession.honor and worldSession.honor > 0 then
                 worldText = worldText .. string.format(" (+%d)", worldSession.honor)
             end
-            tooltip:AddDoubleLine("World PvP", worldText, 1, 1, 1, 1, 1, 1)
+            tooltip:AddDoubleLine(L["World PvP"], worldText, 1, 1, 1, 1, 1, 1)
         end
     end
 
     -- Rank plan
     if self.Rank then
         tooltip:AddLine(" ")
-        if not self.Rank:AddTooltipLines(tooltip) then tooltip:AddLine("No PvP rank data yet", 0.6, 0.6, 0.6) end
+        if not self.Rank:AddTooltipLines(tooltip) then tooltip:AddLine(L["No PvP rank data yet"], 0.6, 0.6, 0.6) end
     end
 
     -- Honor summary (measured from the honor currency)
     local honor = self:GetHonorSummary()
     tooltip:AddLine(" ")
-    tooltip:AddDoubleLine("Honor today", tostring(honor.today), 1, 1, 1, 1, 0.82, 0)
-    tooltip:AddDoubleLine("Honor this week", tostring(honor.week), 1, 1, 1, 1, 0.82, 0)
-    tooltip:AddDoubleLine("Honor this session", tostring(honor.session), 1, 1, 1, 1, 0.82, 0)
+    tooltip:AddDoubleLine(L["Honor today"], tostring(honor.today), 1, 1, 1, 1, 0.82, 0)
+    tooltip:AddDoubleLine(L["Honor this week"], tostring(honor.week), 1, 1, 1, 1, 0.82, 0)
+    tooltip:AddDoubleLine(L["Honor this session"], tostring(honor.session), 1, 1, 1, 1, 0.82, 0)
 
     -- Current BG
     local currentBG = self:GetCurrentBG()
     if currentBG then
         tooltip:AddLine(" ")
-        tooltip:AddLine("Currently in: |cffffd700" .. self:GetBGDisplayName(currentBG) .. "|r", 0, 1, 0)
+        tooltip:AddLine(string.format(L["Currently in: |cffffd700%s|r"], self:GetBGDisplayName(currentBG)), 0, 1, 0)
         local startTime = self:GetBGStartTime()
         if startTime then
             local duration = math.floor(GetTime() - startTime)
-            tooltip:AddLine("Duration: " .. self:FormatDuration(duration), 0.7, 0.7, 0.7)
+            tooltip:AddLine(string.format(L["Duration: %s"], self:FormatDuration(duration)), 0.7, 0.7, 0.7)
         end
     end
 
     tooltip:AddLine(" ")
-    tooltip:AddLine("|cff888888Left-click: Toggle frame|r")
-    tooltip:AddLine("|cff888888Shift+Left-click: Print stats|r")
-    tooltip:AddLine("|cff888888Right-click: Menu|r")
-    tooltip:AddLine("|cff888888Middle-click: Export|r")
+    tooltip:AddLine(L["|cff888888Left-click: open or close the window|r"])
+    tooltip:AddLine(L["|cff888888Shift+left-click: print stats|r"])
+    tooltip:AddLine(L["|cff888888Right-click: menu|r"])
+    tooltip:AddLine(L["|cff888888Middle-click: export|r"])
 end

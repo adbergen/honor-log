@@ -2,6 +2,7 @@
 -- Blizzard Interface Options integration with scrollable two-column layout
 
 local ADDON_NAME, HonorLog = ...
+local L = HonorLog.L
 
 --------------------------------------------------------------------------------
 -- HELPER FUNCTIONS
@@ -97,7 +98,7 @@ end
 
 local function CreateSectionHeader(parent, text)
     local header = parent:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    header:SetText("|cffffd700" .. text .. "|r")
+    header:SetText(string.format("|cffffd700%s|r", text))
     return header
 end
 
@@ -121,11 +122,11 @@ function HonorLog:InitializeOptions()
     -- Title (fixed at top)
     local title = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
     title:SetPoint("TOPLEFT", 16, -16)
-    title:SetText("HonorLog Options")
+    title:SetText(L["HonorLog options"])
 
     local subtitle = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     subtitle:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
-    subtitle:SetText("Battleground statistics, PvP rank and gear goals for WoW Forever")
+    subtitle:SetText(L["Battleground statistics, PvP rank and gear goals for WoW Forever"])
 
     -- Scroll frame for content
     local scrollFrame = CreateFrame("ScrollFrame", "HonorLogOptionsScroll", panel, "UIPanelScrollFrameTemplate")
@@ -156,14 +157,14 @@ function HonorLog:InitializeOptions()
     ----------------------------------------------------------------------------
 
     -- === DISPLAY SETTINGS ===
-    local displayHeader = CreateSectionHeader(scrollChild, "Display")
+    local displayHeader = CreateSectionHeader(scrollChild, L["Display"])
     displayHeader:SetPoint("TOPLEFT", scrollChild, "TOPLEFT", LEFT_COL, leftY)
     leftY = leftY - 24
 
     -- View Mode dropdown
-    local viewModeDropdown = CreateDropdown(scrollChild, "HonorLogViewModeDropdown", "Default View Mode", {
-        { text = "Character", value = "character" },
-        { text = "Account-wide", value = "account" },
+    local viewModeDropdown = CreateDropdown(scrollChild, "HonorLogViewModeDropdown", L["Default view"], {
+        { text = L["Character"], value = "character" },
+        { text = L["Account-wide"], value = "account" },
     }, function(value)
         self.db.settings.viewMode = value
         self:UpdateMainFrame()
@@ -171,44 +172,44 @@ function HonorLog:InitializeOptions()
     viewModeDropdown:SetPoint("TOPLEFT", scrollChild, "TOPLEFT", LEFT_COL - 13, leftY - 10)
     viewModeDropdown.setting = "viewMode"
     UIDropDownMenu_SetSelectedValue(viewModeDropdown, self.db.settings.viewMode)
-    UIDropDownMenu_SetText(viewModeDropdown, self.db.settings.viewMode == "account" and "Account-wide" or "Character")
+    UIDropDownMenu_SetText(viewModeDropdown, self.db.settings.viewMode == "account" and L["Account-wide"] or L["Character"])
     leftY = leftY - 60
 
     -- Export Format dropdown
-    local exportFormatDropdown = CreateDropdown(scrollChild, "HonorLogExportFormatDropdown", "Export Format", {
-        { text = "Text (Discord/Forums)", value = "text" },
-        { text = "CSV (Spreadsheet)", value = "csv" },
+    local exportFormatDropdown = CreateDropdown(scrollChild, "HonorLogExportFormatDropdown", L["Export format"], {
+        { text = L["Text (Discord, forums)"], value = "text" },
+        { text = L["CSV (spreadsheet)"], value = "csv" },
     }, function(value)
         self.db.settings.exportFormat = value
     end)
     exportFormatDropdown:SetPoint("TOPLEFT", scrollChild, "TOPLEFT", LEFT_COL - 13, leftY - 10)
     exportFormatDropdown.setting = "exportFormat"
     UIDropDownMenu_SetSelectedValue(exportFormatDropdown, self.db.settings.exportFormat)
-    UIDropDownMenu_SetText(exportFormatDropdown, self.db.settings.exportFormat == "csv" and "CSV (Spreadsheet)" or "Text (Discord/Forums)")
+    UIDropDownMenu_SetText(exportFormatDropdown, self.db.settings.exportFormat == "csv" and L["CSV (spreadsheet)"] or L["Text (Discord, forums)"])
     leftY = leftY - 60
 
     -- === FRAME SETTINGS ===
-    local frameHeader = CreateSectionHeader(scrollChild, "Frame")
+    local frameHeader = CreateSectionHeader(scrollChild, L["Frame"])
     frameHeader:SetPoint("TOPLEFT", scrollChild, "TOPLEFT", LEFT_COL, leftY)
     leftY = leftY - 28
 
     -- Frame Scale slider
-    local scaleSlider = CreateSlider(scrollChild, "HonorLogScaleSlider", "Frame Scale", 0.5, 2.0, 0.1, "Size of the stats frame")
+    local scaleSlider = CreateSlider(scrollChild, "HonorLogScaleSlider", L["Frame scale"], 0.5, 2.0, 0.1, L["Size of the stats frame"])
     scaleSlider:SetPoint("TOPLEFT", scrollChild, "TOPLEFT", LEFT_COL + 10, leftY)
     scaleSlider:SetValue(self.db.settings.frameScale or 1.0)
     scaleSlider:SetScript("OnValueChanged", function(self, value)
-        self.labelText:SetText(string.format("Frame Scale: %.1f", value))
+        self.labelText:SetText(string.format(L["Frame scale: %.1f"], value))
         HonorLog.db.settings.frameScale = value
         if HonorLog.mainFrame then
             HonorLog.mainFrame:SetScale(value)
         end
     end)
-    scaleSlider.labelText:SetText(string.format("Frame Scale: %.1f", self.db.settings.frameScale or 1.0))
+    scaleSlider.labelText:SetText(string.format(L["Frame scale: %.1f"], self.db.settings.frameScale or 1.0))
     leftY = leftY - 50
 
     -- Show the small tracker; the panel is built once, so it rereads the setting each time it opens.
-    local trackerCheck = CreateCheckbox(scrollChild, "HonorLogTrackerCheck", HonorLog.L["Show Small Tracker"],
-        HonorLog.L["The small frame with today's honor, for inside a battleground. /honorlog mini also shows or hides it."], function(checked)
+    local trackerCheck = CreateCheckbox(scrollChild, "HonorLogTrackerCheck", L["Show small tracker"],
+        L["The small frame with today's honor, for inside a battleground. /honorlog mini also shows or hides it."], function(checked)
         HonorLog:SetMainFrameShown(checked)
     end)
     trackerCheck:SetPoint("TOPLEFT", scrollChild, "TOPLEFT", LEFT_COL, leftY)
@@ -220,7 +221,7 @@ function HonorLog:InitializeOptions()
     leftY = leftY - 28
 
     -- Lock Frame checkbox
-    local lockCheck = CreateCheckbox(scrollChild, "HonorLogLockCheck", "Lock Frame Position", "Prevent the frame from being moved", function(checked)
+    local lockCheck = CreateCheckbox(scrollChild, "HonorLogLockCheck", L["Lock frame position"], L["Stop the frame from being moved"], function(checked)
         HonorLog.db.settings.frameLocked = checked
     end)
     lockCheck:SetPoint("TOPLEFT", scrollChild, "TOPLEFT", LEFT_COL, leftY)
@@ -228,7 +229,7 @@ function HonorLog:InitializeOptions()
     leftY = leftY - 28
 
     -- === VISIBLE STAT CARDS ===
-    local cardsHeader = CreateSectionHeader(scrollChild, "Visible Stat Cards")
+    local cardsHeader = CreateSectionHeader(scrollChild, L["Visible stat cards"])
     cardsHeader:SetPoint("TOPLEFT", scrollChild, "TOPLEFT", LEFT_COL, leftY)
     leftY = leftY - 24
 
@@ -239,11 +240,11 @@ function HonorLog:InitializeOptions()
 
     -- Card checkboxes
     local cardData = {
-        { key = "AV", label = "Alterac Valley" },
-        { key = "AB", label = "Arathi Basin" },
-        { key = "WSG", label = "Warsong Gulch" },
-        { key = "DI", label = "Darkspear Islands" },
-        { key = "World", label = "World PvP" },
+        { key = "AV", label = L["Alterac Valley"] },
+        { key = "AB", label = L["Arathi Basin"] },
+        { key = "WSG", label = L["Warsong Gulch"] },
+        { key = "DI", label = L["Darkspear Islands"] },
+        { key = "World", label = L["World PvP"] },
     }
 
     local cardStartY = leftY
@@ -258,11 +259,11 @@ function HonorLog:InitializeOptions()
     leftY = cardStartY - (#cardData * 24) - 12
 
     -- === RANK ===
-    local rankHeader = CreateSectionHeader(scrollChild, "PvP Rank")
+    local rankHeader = CreateSectionHeader(scrollChild, L["PvP rank"])
     rankHeader:SetPoint("TOPLEFT", scrollChild, "TOPLEFT", LEFT_COL, leftY)
     leftY = leftY - 24
 
-    local rankBarCheck = CreateCheckbox(scrollChild, "HonorLogRankBarCheck", "Show Rank Bar", "Show the rank progress bar under the title", function(checked)
+    local rankBarCheck = CreateCheckbox(scrollChild, "HonorLogRankBarCheck", L["Show rank bar"], L["Show the rank progress bar under the title"], function(checked)
         HonorLog.db.settings.showRankBar = checked
         if HonorLog.RefreshRank then HonorLog:RefreshRank() end
     end)
@@ -270,16 +271,16 @@ function HonorLog:InitializeOptions()
     rankBarCheck:SetChecked(self.db.settings.showRankBar ~= false)
     leftY = leftY - 26
 
-    local rankCapCheck = CreateCheckbox(scrollChild, "HonorLogRankCapCheck", "Weekly Cap Alert", "Alert once a week when the weekly rank cap is reached", function(checked)
+    local rankCapCheck = CreateCheckbox(scrollChild, "HonorLogRankCapCheck", L["Weekly cap alert"], L["Alert once a week when the weekly rank cap is reached"], function(checked)
         HonorLog.db.settings.rankCapAlert = checked
     end)
     rankCapCheck:SetPoint("TOPLEFT", scrollChild, "TOPLEFT", LEFT_COL, leftY)
     rankCapCheck:SetChecked(self.db.settings.rankCapAlert ~= false)
     leftY = leftY - 26
 
-    local ldbFormatDropdown = CreateDropdown(scrollChild, "HonorLogLDBFormatDropdown", "Broker Text", {
-        { text = "Games (today's record)", value = "games" },
-        { text = "Rank (R7 Title - 62%)", value = "rank" },
+    local ldbFormatDropdown = CreateDropdown(scrollChild, "HonorLogLDBFormatDropdown", L["Broker text"], {
+        { text = L["Games (today's record)"], value = "games" },
+        { text = L["Rank (R7 Title, 62%)"], value = "rank" },
     }, function(value)
         self.db.settings.ldbFormat = value
         if HonorLog.UpdateLDB then HonorLog:UpdateLDB() end
@@ -287,7 +288,7 @@ function HonorLog:InitializeOptions()
     ldbFormatDropdown:SetPoint("TOPLEFT", scrollChild, "TOPLEFT", LEFT_COL - 13, leftY - 22)
     ldbFormatDropdown.setting = "ldbFormat"
     UIDropDownMenu_SetSelectedValue(ldbFormatDropdown, self.db.settings.ldbFormat)
-    UIDropDownMenu_SetText(ldbFormatDropdown, self.db.settings.ldbFormat == "rank" and "Rank (R7 Title - 62%)" or "Games (today's record)")
+    UIDropDownMenu_SetText(ldbFormatDropdown, self.db.settings.ldbFormat == "rank" and L["Rank (R7 Title, 62%)"] or L["Games (today's record)"])
     leftY = leftY - 70
 
     ----------------------------------------------------------------------------
@@ -295,24 +296,32 @@ function HonorLog:InitializeOptions()
     ----------------------------------------------------------------------------
 
     -- === FEATURES ===
-    local featuresHeader = CreateSectionHeader(scrollChild, "Features")
+    local featuresHeader = CreateSectionHeader(scrollChild, L["Features"])
     featuresHeader:SetPoint("TOPLEFT", scrollChild, "TOPLEFT", RIGHT_COL, rightY)
     rightY = rightY - 24
 
     -- Enable Notifications checkbox
-    local notifyCheck = CreateCheckbox(scrollChild, "HonorLogNotifyCheck", "Milestone Notifications", "Show messages when you reach milestones", function(checked)
+    local notifyCheck = CreateCheckbox(scrollChild, "HonorLogNotifyCheck", L["Milestone notifications"], L["Show messages when you reach milestones"], function(checked)
         HonorLog.db.settings.notificationsEnabled = checked
     end)
     notifyCheck:SetPoint("TOPLEFT", scrollChild, "TOPLEFT", RIGHT_COL, rightY)
     notifyCheck:SetChecked(self.db.settings.notificationsEnabled)
     rightY = rightY - 26
 
+    -- The one chat line after each game
+    local chatCheck = CreateCheckbox(scrollChild, "HonorLogChatAfterGameCheck", L["Chat line after each game"], L["Print one line in chat after each battleground: the result, honor, marks and Rank Points"], function(checked)
+        HonorLog.db.settings.chatAfterGame = checked
+    end)
+    chatCheck:SetPoint("TOPLEFT", scrollChild, "TOPLEFT", RIGHT_COL, rightY)
+    chatCheck:SetChecked(self.db.settings.chatAfterGame ~= false)
+    rightY = rightY - 26
+
     -- The four pop-up cards (UI/Moments.lua)
     for _, card in ipairs({
-        { name = "HonorLogMomentReportCheck", key = "momentReport", label = "Game report card", tip = "Show a card with the result and what the game gave after each battleground" },
-        { name = "HonorLogMomentRankUpCheck", key = "momentRankUp", label = "Rank-up card", tip = "Show a card with the new rank and what it unlocks" },
-        { name = "HonorLogMomentHonorCapCheck", key = "momentHonorCap", label = "Honor cap card", tip = "Show a card with what to buy when honor is close to the cap" },
-        { name = "HonorLogMomentRecapCheck", key = "momentRecap", label = "Weekly recap card", tip = "Show a card with what the week was when the PvP rank week turns over" },
+        { name = "HonorLogMomentReportCheck", key = "momentReport", label = L["Game report card"], tip = L["Show a card with the result and what the game gave after each battleground"] },
+        { name = "HonorLogMomentRankUpCheck", key = "momentRankUp", label = L["Rank-up card"], tip = L["Show a card with the new rank and what it unlocks"] },
+        { name = "HonorLogMomentHonorCapCheck", key = "momentHonorCap", label = L["Honor cap card"], tip = L["Show a card with what to buy when honor is close to the cap"] },
+        { name = "HonorLogMomentRecapCheck", key = "momentRecap", label = L["Weekly recap card"], tip = L["Show a card with what the week was when the PvP rank week turns over"] },
     }) do
         local momentCheck = CreateCheckbox(scrollChild, card.name, card.label, card.tip, function(checked)
             HonorLog.db.settings[card.key] = checked
@@ -323,7 +332,7 @@ function HonorLog:InitializeOptions()
     end
 
     -- Waterfall Progress checkbox
-    local waterfallCheck = CreateCheckbox(scrollChild, "HonorLogWaterfallCheck", "Waterfall Progress Mode", "Fill goals top to bottom instead of equal %", function(checked)
+    local waterfallCheck = CreateCheckbox(scrollChild, "HonorLogWaterfallCheck", L["Waterfall progress mode"], L["Fill goals top to bottom instead of an equal share"], function(checked)
         HonorLog.db.settings.goalProgressMode = checked and "waterfall" or "shared"
         if HonorLog.OnDataUpdated then
             HonorLog:OnDataUpdated()
@@ -334,7 +343,7 @@ function HonorLog:InitializeOptions()
     rightY = rightY - 26
 
     -- Spend-before-cap advice in the goals header
-    local capAdviceCheck = CreateCheckbox(scrollChild, "HonorLogGoalCapAdviceCheck", "Goal Cap Advice", "Name the goal to buy when honor is about to cap", function(checked)
+    local capAdviceCheck = CreateCheckbox(scrollChild, "HonorLogGoalCapAdviceCheck", L["Goal cap advice"], L["Name the goal to buy when honor is about to cap"], function(checked)
         HonorLog.db.settings.goalCapAdvice = checked
         if HonorLog.UpdateGoalsPanel then HonorLog:UpdateGoalsPanel() end
     end)
@@ -343,7 +352,7 @@ function HonorLog:InitializeOptions()
     rightY = rightY - 26
 
     -- Items no vendor scan has seen stocked
-    local unverifiedCheck = CreateCheckbox(scrollChild, "HonorLogGoalUnverifiedCheck", "Show Unverified Gear", "List items the client data marks as retired until a vendor scan sees them in stock", function(checked)
+    local unverifiedCheck = CreateCheckbox(scrollChild, "HonorLogGoalUnverifiedCheck", L["Show unverified gear"], L["List items the client data marks as retired until a vendor scan sees them in stock"], function(checked)
         HonorLog.db.settings.goalShowUnverified = checked
     end)
     unverifiedCheck:SetPoint("TOPLEFT", scrollChild, "TOPLEFT", RIGHT_COL, rightY)
@@ -351,7 +360,7 @@ function HonorLog:InitializeOptions()
     rightY = rightY - 26
 
     -- Automatic PvP vendor price scan
-    local autoScanCheck = CreateCheckbox(scrollChild, "HonorLogAutoScanCheck", "Scan PvP Vendors", "Read the real prices when you open a PvP vendor, so goals use what the vendor charges", function(checked)
+    local autoScanCheck = CreateCheckbox(scrollChild, "HonorLogAutoScanCheck", L["Scan PvP vendors"], L["Read the real prices when you open a PvP vendor, so goals use what the vendor charges"], function(checked)
         HonorLog.db.settings.autoVendorScan = checked
     end)
     autoScanCheck:SetPoint("TOPLEFT", scrollChild, "TOPLEFT", RIGHT_COL, rightY)
@@ -359,7 +368,7 @@ function HonorLog:InitializeOptions()
     rightY = rightY - 26
 
     -- Enable LDB checkbox
-    local ldbCheck = CreateCheckbox(scrollChild, "HonorLogLDBCheck", "Data Broker Feed", "Expose stats to Titan Panel, etc.", function(checked)
+    local ldbCheck = CreateCheckbox(scrollChild, "HonorLogLDBCheck", L["Data broker feed"], L["Share stats with Titan Panel and other broker displays"], function(checked)
         HonorLog.db.settings.ldbEnabled = checked
         if HonorLog.UpdateLDB then
             HonorLog:UpdateLDB()
@@ -370,7 +379,7 @@ function HonorLog:InitializeOptions()
     rightY = rightY - 26
 
     -- Show Minimap Button checkbox
-    local minimapCheck = CreateCheckbox(scrollChild, "HonorLogMinimapCheck", "Minimap Button", "Display a minimap button for quick access", function(checked)
+    local minimapCheck = CreateCheckbox(scrollChild, "HonorLogMinimapCheck", L["Minimap button"], L["Display a minimap button for quick access"], function(checked)
         if HonorLog.minimapIcon then
             if checked then
                 HonorLog.minimapIcon:Show("HonorLog")
@@ -386,30 +395,30 @@ function HonorLog:InitializeOptions()
     rightY = rightY - 36
 
     -- === DATA ===
-    local dataHeader = CreateSectionHeader(scrollChild, "Data")
+    local dataHeader = CreateSectionHeader(scrollChild, L["Data"])
     dataHeader:SetPoint("TOPLEFT", scrollChild, "TOPLEFT", RIGHT_COL, rightY)
     rightY = rightY - 28
 
     -- History Limit slider
-    local historySlider = CreateSlider(scrollChild, "HonorLogHistorySlider", "History Limit", 10, 500, 10, "Number of games to store in history")
+    local historySlider = CreateSlider(scrollChild, "HonorLogHistorySlider", L["History limit"], 10, 500, 10, L["Number of games to store in history"])
     historySlider:SetPoint("TOPLEFT", scrollChild, "TOPLEFT", RIGHT_COL + 10, rightY)
     historySlider:SetValue(self.db.char.historyLimit or 200)
     historySlider:SetScript("OnValueChanged", function(self, value)
         value = math.floor(value)
-        self.labelText:SetText("History Limit: " .. value)
+        self.labelText:SetText(string.format(L["History limit: %d"], value))
         HonorLog:SetHistoryLimit(value)
     end)
-    historySlider.labelText:SetText("History Limit: " .. (self.db.char.historyLimit or 200))
+    historySlider.labelText:SetText(string.format(L["History limit: %d"], self.db.char.historyLimit or 200))
     rightY = rightY - 50
 
     -- Reset buttons
-    local resetTodayBtn = CreateButton(scrollChild, "HonorLogResetSessionBtn", "Reset Today", 100, function()
+    local resetTodayBtn = CreateButton(scrollChild, "HonorLogResetSessionBtn", L["Reset today"], 100, function()
         HonorLog:ResetSession()
-        print("|cff40d860HonorLog|r Today's stats reset.")
+        HonorLog:Say(L["Today's stats reset."])
     end)
     resetTodayBtn:SetPoint("TOPLEFT", scrollChild, "TOPLEFT", RIGHT_COL, rightY)
 
-    local resetPosBtn = CreateButton(scrollChild, "HonorLogResetPosBtn", "Reset Frame", 100, function()
+    local resetPosBtn = CreateButton(scrollChild, "HonorLogResetPosBtn", L["Reset frame"], 100, function()
         HonorLog.db.settings.framePoint = { "CENTER", nil, "CENTER", 0, 0 }
         HonorLog.db.settings.frameScale = 1.0
         if HonorLog.mainFrame then
@@ -418,7 +427,7 @@ function HonorLog:InitializeOptions()
             HonorLog.mainFrame:SetScale(1.0)
         end
         scaleSlider:SetValue(1.0)
-        print("|cff40d860HonorLog|r Frame position reset.")
+        HonorLog:Say(L["Frame position reset."])
     end)
     resetPosBtn:SetPoint("LEFT", resetTodayBtn, "RIGHT", 8, 0)
     rightY = rightY - 34

@@ -208,6 +208,8 @@ local DEFAULTS = {
         goalCapAdvice = true, -- the goals header names what to buy when honor is about to cap
         goalShowUnverified = false, -- the picker lists retired-looking items nobody has seen stocked
         honorCapWarning = true,
+        chatAfterGame = true, -- the one chat line after each game
+        askedOnce = {}, -- one-time questions already answered
         honorCapWarnPct = 90, -- warn once per crossing at this percent of the honor cap
         showRankBar = true, -- the rank bar under the header of the main panel
         rankCapAlert = true, -- one alert per week when the weekly rank cap is reached
@@ -362,16 +364,16 @@ function HonorLog:InitializeDB()
     -- Debug: Print session state on load
     local sessionDebug = false -- Set to true to debug session issues
     if sessionDebug then
-        print("|cffff00ff[HonorLog Session Debug]|r")
-        print("  lastSessionDate: " .. tostring(lastSessionDate) .. " (type: " .. type(lastSessionDate) .. ")")
-        print("  today: " .. tostring(today) .. " (type: " .. type(today) .. ")")
-        print("  currentGameTime: " .. tostring(currentGameTime))
-        print("  lastGameTime: " .. tostring(lastGameTime))
+        print("|cffff00ff[HonorLog Session Debug]|r") -- debug
+        print("  lastSessionDate: " .. tostring(lastSessionDate) .. " (type: " .. type(lastSessionDate) .. ")") -- debug
+        print("  today: " .. tostring(today) .. " (type: " .. type(today) .. ")") -- debug
+        print("  currentGameTime: " .. tostring(currentGameTime)) -- debug
+        print("  lastGameTime: " .. tostring(lastGameTime)) -- debug
         -- Show current session stats before any reset
         if HonorLogCharDB.session then
             for bgType, s in pairs(HonorLogCharDB.session) do
                 if s.played then
-                    print("  session." .. bgType .. ": " .. s.played .. " played, " .. s.wins .. " wins")
+                    print("  session." .. bgType .. ": " .. s.played .. " played, " .. s.wins .. " wins") -- debug
                 end
             end
         end
@@ -407,7 +409,7 @@ function HonorLog:InitializeDB()
     end
 
     if sessionDebug then
-        print("  Decision: " .. resetReason .. ", shouldReset: " .. tostring(shouldResetSession))
+        print("  Decision: " .. resetReason .. ", shouldReset: " .. tostring(shouldResetSession)) -- debug
     end
 
     if shouldResetSession then
@@ -646,7 +648,7 @@ end
 
 -- One history entry as a line: "Win  WSG  3/12/2  +450 honor  +3 marks  +100 rank".
 -- Entries from before 2.0 have no result or scoreboard fields and show what they have.
-local RESULT_TEXT = { win = "Win", loss = "Loss", draw = "Draw", left = "Left" }
+local RESULT_TEXT = { win = L["Win"], loss = L["Loss"], draw = L["Draw"], left = L["Left"] }
 local RESULT_COLOR = { win = "40d860", loss = "e65959", draw = "ffd700", left = "999999" }
 function HonorLog:FormatHistoryRow(entry)
     local result = entry.result or (entry.win and "win" or "loss")
@@ -657,10 +659,10 @@ function HonorLog:FormatHistoryRow(entry)
     if entry.kb or entry.hk or entry.deaths then
         parts[#parts + 1] = string.format("%d/%d/%d", entry.kb or 0, entry.hk or 0, entry.deaths or 0)
     end
-    parts[#parts + 1] = string.format("+%d honor", entry.honor or 0)
-    parts[#parts + 1] = string.format("+%d marks", entry.marks or 0)
-    if entry.rankPoints then parts[#parts + 1] = string.format("+%d rank", entry.rankPoints) end
-    if entry.joinedInProgress then parts[#parts + 1] = "(joined late)" end
+    parts[#parts + 1] = string.format(L["+%d honor"], entry.honor or 0)
+    parts[#parts + 1] = string.format(L["+%d marks"], entry.marks or 0)
+    if entry.rankPoints then parts[#parts + 1] = string.format(L["+%d Rank Points"], entry.rankPoints) end
+    if entry.joinedInProgress then parts[#parts + 1] = L["(joined late)"] end
     return table.concat(parts, "  ")
 end
 
@@ -721,12 +723,12 @@ end
 function HonorLog:AnnounceMilestone(bgType, statType, value)
     local name = self:GetBGDisplayName(bgType)
     local messages = {
-        wins = string.format("|cff00ff00[HonorLog]|r Milestone! %d wins in %s!", value, name),
-        played = string.format("|cff00ff00[HonorLog]|r Milestone! %d games played in %s!", value, name),
-        winrate = string.format("|cff00ff00[HonorLog]|r Milestone! %d%% winrate achieved in %s!", value, name),
+        wins = string.format(L["Milestone: %d wins in %s."], value, name),
+        played = string.format(L["Milestone: %d games played in %s."], value, name),
+        winrate = string.format(L["Milestone: a %d%% win rate in %s."], value, name),
     }
 
-    DEFAULT_CHAT_FRAME:AddMessage(messages[statType])
+    self:Say(messages[statType])
 end
 
 -- Settings accessors
@@ -1144,16 +1146,16 @@ end
 -- Add a goal
 function HonorLog:AddGoal(itemID)
     if not self:CanAddGoal() then
-        return false, "Maximum goals reached"
+        return false, L["Maximum goals reached."]
     end
 
     if self:IsGoal(itemID) then
-        return false, "Item is already a goal"
+        return false, L["That item is already a goal."]
     end
 
     local item = self:GetGearItem(itemID)
     if not item then
-        return false, "Item not found in gear database"
+        return false, L["That item is not in the gear database."]
     end
 
     table.insert(self.db.char.goals.items, {
@@ -1311,26 +1313,18 @@ function HonorLog:ScanGoalsForAcquiredItems()
     -- Second pass: complete them (separate loop to avoid modifying table while iterating)
     for _, itemID in ipairs(acquiredItems) do
         local itemName, _, itemQuality = GetItemInfo(itemID)
-        itemName = itemName or "Item"
+        itemName = itemName or L["Item"]
         self:CompleteGoal(itemID)
         self:Fire("HonorLog_GoalAcquired", itemID)
 
-        -- Celebratory notification!
-        -- 1. Play quest complete sound
-        PlaySound(878) -- SOUNDKIT.IG_QUEST_LIST_COMPLETE
-
-        -- 2. Show center-screen alert (like achievements)
+        -- The sound follows the goal celebration setting; the notice and one chat line report it once.
+        if self.db.char.goals.settings.celebrateCompletion ~= false then
+            PlaySound(878) -- SOUNDKIT.IG_QUEST_LIST_COMPLETE
+        end
         if RaidNotice_AddMessage and RaidBossEmoteFrame then
-            RaidNotice_AddMessage(RaidBossEmoteFrame, "|cff00ff00Goal Acquired!|r " .. itemName, ChatTypeInfo["RAID_WARNING"])
+            RaidNotice_AddMessage(RaidBossEmoteFrame, string.format(L["|cff00ff00Goal acquired:|r %s"], itemName), ChatTypeInfo["RAID_WARNING"])
         end
-
-        -- 3. Show in UIErrorsFrame (green, top of screen)
-        if UIErrorsFrame then
-            UIErrorsFrame:AddMessage("|cff40d860[HonorLog]|r Goal acquired: " .. itemName, 0.25, 0.85, 0.37, 1, 3)
-        end
-
-        -- 4. Chat message (for log)
-        print("|cff40d860[HonorLog]|r \124\124 Goal acquired: |cffffffff" .. itemName .. "|r")
+        self:Say(string.format(L["Goal acquired: |cffffffff%s|r"], itemName))
     end
 
     return #acquiredItems
@@ -2371,7 +2365,7 @@ function HonorLog:GetHonorCapAdvice(goals)
     if not near and not soon then return nil end
 
     goals = goals or self:GetAllGoalsProgress()
-    local advice = { current = current, cap = cap, expected = expected, gamesToCap = gamesToCap, text = "spend before you cap" }
+    local advice = { current = current, cap = cap, expected = expected, gamesToCap = gamesToCap, text = L["spend before you cap"] }
 
     local blocked, level = GoalsBlockedByGate(goals)
     if blocked then
@@ -2391,7 +2385,7 @@ function HonorLog:GetHonorCapAdvice(goals)
         end
     end
     if advice.goal then
-        advice.text = "spend before you cap: " .. tostring(advice.goal.name)
+        advice.text = string.format(L["spend before you cap: %s"], tostring(advice.goal.name))
     end
     return advice
 end
@@ -2413,7 +2407,7 @@ function HonorLog:ArchiveUnknownGoals()
     end
     for i, goal in ipairs(char.goals.items or {}) do goal.priority = i end
     if moved > 0 then
-        print(string.format("|cff40d860[HonorLog]|r %d TBC goals archived", moved))
+        self:Say(string.format(L["%d goals from an older version were archived."], moved))
     end
     return moved
 end
@@ -2436,7 +2430,7 @@ function HonorLog:CheckCompletedGoals()
     -- Notify about completions
     if #completed > 0 and self.db.char.goals.settings.celebrateCompletion then
         for _, item in ipairs(completed) do
-            print(string.format("|cff00ff00[HonorLog]|r Goal complete! You can now purchase: %s", item.name))
+            self:Say(string.format(L["Goal complete. You can now buy: %s"], item.name))
         end
     end
 

@@ -1417,7 +1417,7 @@ local function InitializeMenu(frame, level, menuList)
 
         -- The small tracker: the minimap button's menu is where a player looks once it is gone.
         info = UIDropDownMenu_CreateInfo()
-        info.text = HonorLog.db.settings.frameVisible and HonorLog.L["Hide Small Tracker"] or HonorLog.L["Show Small Tracker"]
+        info.text = HonorLog.db.settings.frameVisible and HonorLog.L["Hide small tracker"] or HonorLog.L["Show small tracker"]
         info.notCheckable = true
         info.func = function() HonorLog:SetMainFrameShown(not HonorLog.db.settings.frameVisible) end
         UIDropDownMenu_AddButton(info, level)

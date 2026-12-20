@@ -42,6 +42,8 @@ local function check(cond, msg)
     if not cond then error("ASSERT FAILED: " .. tostring(msg), 2) end
 end
 
+local copyRules = dofile(ROOT .. "/Tests/spec_copy_rules.lua")
+
 local function run()
     -- The test's file list must equal the .toc list, in order.
     local FILES = {
@@ -742,7 +744,7 @@ local function run()
     local celebBefore = countPlain("Sergeant Major")
     mock.fireEvent("MAJOR_FACTION_RENOWN_LEVEL_CHANGED", 2800, 5, 4)
     check(countPlain("Sergeant Major") == celebBefore + 1, "rank-up prints one celebration")
-    check(countPlain("Rank 5 \226\128\148 Sergeant Major") >= 1, "celebration reads Rank N - title")
+    check(countPlain("Rank 5: Sergeant Major") >= 1, "celebration reads Rank N - title")
     check(countPlain("Next reward at Rank 8") == 1 and countPlain("Alliance quartermasters") == 1, "celebration names the next reward and the vendor")
     mock.fireEvent("MAJOR_FACTION_RENOWN_LEVEL_CHANGED", 2800, 5, 4)
     check(countPlain("Sergeant Major") == celebBefore + 1, "the same rank-up is not celebrated twice")
@@ -813,9 +815,9 @@ local function run()
     HL:UpdateLDB()
     check(HL.ldb.text ~= "R4 Master Sergeant \194\183 22%", "the default broker text is unchanged")
     slash("rank")
-    check(countPlain("Rank 4 Master Sergeant") >= 1, "/honorlog rank prints the summary")
+    check(countPlain("Rank 4: Master Sergeant") >= 1, "/honorlog rank prints the summary")
     slash("rank 8")
-    check(countPlain("Rank 8 Knight-Captain") >= 1 and countPlain("Limited by cap") >= 1, "/honorlog rank 8 prints the plan")
+    check(countPlain("Rank 8: Knight-Captain") >= 1 and countPlain("Limited by cap") >= 1, "/honorlog rank 8 prints the plan")
     slash("rank 2")
     check(countPlain("already reached") >= 1, "/honorlog rank for a reached rank")
     HL:ShowBGTooltip(HL.mainFrame.bgCards.WSG, "WSG")
@@ -1363,12 +1365,12 @@ local function run()
         function tip2:AddDoubleLine(l, r) self.lines[#self.lines + 1] = l .. " " .. r end
         Rank:AddTooltipLines(tip2)
         local tip2Text = table.concat(tip2.lines, "\n")
-        check(tip2Text:find("no estimate: your games give no rank points", 1, true) and not tip2Text:find("~0", 1, true), "tooltip: plain sentence, no ~0 games")
+        check(tip2Text:find("no estimate: your games give no Rank Points", 1, true) and not tip2Text:find("~0", 1, true), "tooltip: plain sentence, no ~0 games")
         local before = #printed
         slash("rank 6")
         slash("rank")
         local out = table.concat(printed, "\n", before + 1)
-        check(out:find("No estimate: your games give no rank points", 1, true) and not out:find("about 0", 1, true) and not out:find("~0 games", 1, true), "/honorlog rank 6: plain sentence")
+        check(out:find("No estimate: your games give no Rank Points", 1, true) and not out:find("about 0", 1, true) and not out:find("~0 games", 1, true), "/honorlog rank 6: plain sentence")
         check(out:find("no pace to plan with", 1, true), "/honorlog rank: says there is no pace")
         HL.db.settings.showRankBar = true
         Rank:Refresh()
@@ -1395,7 +1397,7 @@ local function run()
         setHistory(zl)
         local zp = Rank:GetZeroPointBattlegrounds()
         check(#zp == 1 and zp[1].bgType == "AV" and zp[1].zero == 3 and zp[1].games == 3 and near2(zp[1].otherAverage, 62), "zero-point battlegrounds: AV, 3 of 3, others average 62")
-        check(Rank:ZeroPointText(zp[1]) == "Alterac Valley gave 0 rank points in 3 of 3 games. Your other battlegrounds average 62.", "zero-point sentence: " .. Rank:ZeroPointText(zp[1]))
+        check(Rank:ZeroPointText(zp[1]) == "Alterac Valley gave 0 Rank Points in 3 of 3 games. Your other battlegrounds average 62.", "zero-point sentence: " .. Rank:ZeroPointText(zp[1]))
         setHistory({ rec("AV", "loss", 0, "zero"), rec("AV", "loss", 0, "zero"), rec("AV", "loss", 0, "capped"), rec("AV", "win", 100, "earned") })
         check(#Rank:GetZeroPointBattlegrounds() == 0, "two zeros are not enough; a capped game neither counts nor breaks the run")
         setHistory({ rec("AV", "win", 100, "earned"), rec("AV", "loss", 0, "zero"), rec("AV", "loss", 0, "zero"), rec("AV", "loss", 0, "zero") })
@@ -1405,7 +1407,7 @@ local function run()
         check(Rank:GetPace().measuredGames == 0 and not Rank:GetPace().noPoints, "games left early are not measured games")
         setHistory({ rec("AV", "loss", 0, "zero"), rec("AV", "loss", 0, "zero"), rec("AV", "loss", 0, "zero") })
         zp = Rank:GetZeroPointBattlegrounds()
-        check(#zp == 1 and zp[1].otherAverage == nil and Rank:ZeroPointText(zp[1]) == "Alterac Valley gave 0 rank points in 3 of 3 games.", "with no other data the second sentence is dropped")
+        check(#zp == 1 and zp[1].otherAverage == nil and Rank:ZeroPointText(zp[1]) == "Alterac Valley gave 0 Rank Points in 3 of 3 games.", "with no other data the second sentence is dropped")
         -- The Rank tab lists it, then the points per result.
         setHistory(zl)
         setRank(4, 300, 6, 3, 5)
@@ -1423,13 +1425,13 @@ local function run()
         for _ = 1, 4 do avGames[#avGames + 1] = rec("WSG", "win", 62, "earned") end
         setHistory(avGames)
         setRank(3, 100, 6, 3, 5)
-        local fullLine = "Alterac Valley gave 0 rank points in 3 of 3 games. Your other battlegrounds average 62."
-        local nLine, n33 = countPlain(fullLine), countPlain("gave 0 rank points in 3 of 3")
+        local fullLine = "Alterac Valley gave 0 Rank Points in 3 of 3 games. Your other battlegrounds average 62."
+        local nLine, n33 = countPlain(fullLine), countPlain("gave 0 Rank Points in 3 of 3")
         g = playGame("Alterac Valley", 30, 0)
         check(g.rankState == "zero", "the third AV game gave 0")
         check(countPlain(fullLine) == nLine + 1, "the end-of-game line names the zero-point battleground")
         g = playGame("Alterac Valley", 30, 0)
-        check(countPlain("Alterac Valley gave 0 rank points in 4 of 4") == 0 and countPlain("gave 0 rank points in 3 of 3") == n33 + 1, "the line is not repeated for the same battleground in the same login")
+        check(countPlain("Alterac Valley gave 0 Rank Points in 4 of 4") == 0 and countPlain("gave 0 Rank Points in 3 of 3") == n33 + 1, "the line is not repeated for the same battleground in the same login")
         check(Rank:TakeZeroPointLine("AV") == nil, "TakeZeroPointLine: already told this login")
         setHistory({ rec("MAP999", "loss", 0, "zero"), rec("MAP999", "loss", 0, "zero"), rec("MAP999", "loss", 0, "zero") })
         local t1 = Rank:TakeZeroPointLine("MAP999")
@@ -2400,7 +2402,7 @@ local function run()
         local optionsDropdown = _G.HonorLogExportFormatDropdown
         check(optionsDropdown and optionsDropdown.setting == "exportFormat" and optionsDropdown ~= ef.formatDropdown
             and _G.HonorLogExportDialogFormatDropdown == ef.formatDropdown, "the Options and export dialog dropdowns have different frame names")
-        mock.pickDropdown(optionsDropdown, "CSV (Spreadsheet)")
+        mock.pickDropdown(optionsDropdown, "CSV (spreadsheet)")
         check(HL.db.settings.exportFormat == "csv", "the Options dropdown writes the setting")
         HL.db.settings.exportFormat = "text"
 
@@ -2648,7 +2650,7 @@ local function run()
     -- Saved TBC goals are archived once: unknown ids leave the active and completed lists, Forever ids stay.
     check(#HonorLogCharDB.goals.items == 1 and HonorLogCharDB.goals.items[1].itemID == 272738 and HonorLogCharDB.goals.items[1].priority == 1, "TBC goals leave the active list")
     check(#HonorLogCharDB.goals.completed == 0 and #HonorLogCharDB.goalsLegacy == 3, "TBC goals move to goalsLegacy (active and completed)")
-    check(printedMatching("3 TBC goals archived"), "the archive is announced once")
+    check(printedMatching("3 goals from an older version were archived"), "the archive is announced once")
     HL:InitializeDB()
     check(HonorLogCharDB.opponents.Frac.lastSeen == 1794894684, "a saved fractional lastSeen is floored on load")
     check(#HonorLogCharDB.goalsLegacy == 3 and #HonorLogCharDB.goals.items == 1, "the archive does not repeat")
@@ -2830,7 +2832,7 @@ local function run()
             check(#("Honor is at 24,000 of 25,000, so spend it before it is wasted. " .. body) <= 135, "Advice: the cap sentence with the longest item name fits three lines")
             HL.GetBuyableNow, HL.GetHonorCapAdvice = saveBuy, saveCap
         end
-        check(advice[3].bgType == "WSG" and advice[3].head:find("Warsong Gulch") and advice[3].body:find("0 rank points in 3 of 3"), "Advice: zero names the battleground")
+        check(advice[3].bgType == "WSG" and advice[3].head:find("Warsong Gulch") and advice[3].body:find("0 Rank Points in 3 of 3"), "Advice: zero names the battleground")
         check(advice[4].bgType == "AV" and advice[4].body:find("500") and advice[4].body:find("200") and advice[4].body:find("Warsong Gulch"), "Advice: the best battleground by honor per game")
         check(advice[5].itemID == HL:GetRankUnlocks(4)[1] and advice[5].head:find("Rank 4 unlocks"), "Advice: the next rank's first unlock")
         -- Kinds that do not apply are absent.
@@ -3680,11 +3682,11 @@ local function run()
                 "tracker: closing it says in chat every way to bring it back")
 
             HL:ShowContextMenu()
-            check(mock.pickDropdown(_G.HonorLogContextMenu, "Show Small Tracker") and mini:IsShown() and HL.db.settings.frameVisible == true,
+            check(mock.pickDropdown(_G.HonorLogContextMenu, "Show small tracker") and mini:IsShown() and HL.db.settings.frameVisible == true,
                 "tracker: the minimap button's menu brings it back")
             before = #printed
             HL:ShowContextMenu()
-            mock.pickDropdown(_G.HonorLogContextMenu, "Hide Small Tracker")
+            mock.pickDropdown(_G.HonorLogContextMenu, "Hide small tracker")
             check(not mini:IsShown() and HL.db.settings.frameVisible == false, "tracker: the same entry hides it")
             check(#printed == before, "tracker: hiding it from the menu prints nothing")
 
@@ -8432,7 +8434,7 @@ local function run()
                 local t = p.tiles
                 check(p.tileCount == 4 and t[1]:IsShown() and t[4]:IsShown() and t[1]:GetWidth() == 107 and t[4]:GetWidth() == 107, "report: four tiles of 107 px")
                 check(t[1].label:GetText() == "Honor" and t[1].value:GetText() == "+412" and t[1].note:GetText() == "Average 398", "report: the honor tile and its average")
-                check(t[2].label:GetText() == "Rank points" and t[2].value:GetText() == "+25" and t[2].note:GetText() == "" and t[2].honorLogTipButton.honorLogText == "+25", "report: the rank points tile does not repeat its number as a note; the tooltip has the whole text")
+                check(t[2].label:GetText() == "Rank Points" and t[2].value:GetText() == "+25" and t[2].note:GetText() == "" and t[2].honorLogTipButton.honorLogText == "+25", "report: the rank points tile does not repeat its number as a note; the tooltip has the whole text")
                 check(t[3].label:GetText() == "Marks" and t[3].value:GetText() == "+3" and t[3].note:GetText() == "9 in your bags" and p.markIcon.honorLogBG == "AB", "report: the marks tile with the battleground's mark")
                 check(t[4].label:GetText() == "Reputation" and t[4].value:GetText() == "+200" and t[4].note:GetText() == "Faction 509", "report: the reputation tile names the faction: " .. tostring(t[4].note:GetText()))
                 mock.reputation[509] = nil
@@ -8548,14 +8550,14 @@ local function run()
                 check(p.unlockCount == 1 and p.unlockIcons[1]:IsShown() and p.unlockIcons[1].honorLogItemID == 101 and not p.unlockIcons[2]:IsShown() and p.unlockName:GetText() == "Item 101", "rank-up: one unlock shows its icon and its name")
                 check(not p.unlockNone:IsShown() and p.unlockIcons[1]:GetWidth() == 32, "rank-up: the icons are 32 px")
                 check(p.next:IsShown() and p.nextLabel:GetText() == "Next: Rank 5" and p.nextIcons[3]:IsShown() and not p.nextIcons[4]:IsShown() and p.nextIcons[1]:GetWidth() == 24, "rank-up: the next rank that unlocks something, three icons at 24")
-                check(p.nextLine:GetText() == "at " .. HL.Rank:TotalForRank(5) .. " points, ~120 games" or p.nextLine:GetText():find("^at [%d,]+ points, ~120 games$"), "rank-up: points and games: " .. tostring(p.nextLine:GetText()))
+                check(p.nextLine:GetText() == "at " .. HL.Rank:TotalForRank(5) .. " Rank Points, about 120 games" or p.nextLine:GetText():find("^at [%d,]+ Rank Points, about 120 games$"), "rank-up: points and games: " .. tostring(p.nextLine:GetText()))
                 HL.Rank.GetPace = function() return { estimated = true } end
                 p = rankOf({ rank = 3, info = { rank = 3, seasonMaxRank = 14 } })
-                check(p.nextLine:GetText():find("^at [%d,]+ points$"), "rank-up: an unmeasured pace says the points only: " .. tostring(p.nextLine:GetText()))
+                check(p.nextLine:GetText():find("^at [%d,]+ Rank Points$"), "rank-up: an unmeasured pace says the points only: " .. tostring(p.nextLine:GetText()))
                 HL.Rank.PlanToRank = function() return { gamesNeeded = nil, limitedBy = "level", gateLevel = 40 } end
                 HL.Rank.GetPace = function() return { estimated = false } end
                 p = rankOf({ rank = 3, info = { rank = 3, seasonMaxRank = 14 } })
-                check(p.nextLine:GetText():find("^at [%d,]+ points$"), "rank-up: a plan with no games says the points only")
+                check(p.nextLine:GetText():find("^at [%d,]+ Rank Points$"), "rank-up: a plan with no games says the points only")
                 p = rankOf({ rank = 5, info = { rank = 5, seasonMaxRank = 14 } })
                 check(p.unlockCount == 3 and p.unlockIcons[3]:IsShown() and p.unlockName:GetText() == "" and p.unlockMore:GetText() == "", "rank-up: three unlocks show three icons and no name")
                 check(p.nextLabel:GetText() == "Next: Rank 6" and p.nextIcons[5]:IsShown(), "rank-up: next is rank 6 with five icons of its seven")
@@ -8875,7 +8877,7 @@ local function run()
             check(#t == 4 and t[1]:GetWidth() == 107 and t[4]:GetWidth() == 107, "recap: four tiles of 107")
             check(t[1].label:GetText() == "Games" and t[1].value:GetText() == "17 - 12" and t[1].note:GetText() == "29 played" and t[1].honorLogTipButton.honorLogText == "29 played", "recap: games as wins and losses, how many were played")
             check(t[2].label:GetText() == "Honor" and t[2].value:GetText() == "+9,820" and t[2].note:GetText() == "339 a game", "recap: honor and honor a game")
-            check(t[3].label:GetText() == "Rank points" and t[3].value:GetText() == "0" and t[3].note:GetText() == "Needs level " .. HL.Rank.LEVEL_GATES[1].level
+            check(t[3].label:GetText() == "Rank Points" and t[3].value:GetText() == "0" and t[3].note:GetText() == "Needs level " .. HL.Rank.LEVEL_GATES[1].level
                 and t[3].note.__textColor[1] == Kit.COLORS.orange[1] and t[3].honorLogTipButton.honorLogText == t[3].note:GetText(), "recap: no rank points, the level gate as the reason, in orange")
             check(t[4].label:GetText() == "Marks" and t[4].value:GetText() == "+54" and t[4].note:GetText() == "3 battlegrounds", "recap: marks gained")
             reason = "cap"
@@ -8884,7 +8886,7 @@ local function run()
             reason = nil
             recaps[0] = recapOf(0, { rankGained = 0 })
             p = show(0)
-            check(p.tiles[3].value:GetText() == "0" and p.tiles[3].note:GetText() == "", "recap: no rank points and no reason: a plain 0")
+            check(p.tiles[3].value:GetText() == "0" and p.tiles[3].note:GetText() == "Games gave none", "recap: no Rank Points and no reason from the saved games: the note says the games gave none")
             recaps[0] = recapOf(0, { rankGained = 150 })
             p = show(0)
             check(p.tiles[3].value:GetText() == "+150" and p.tiles[3].note:GetText() == "", "recap: rank points gained")
@@ -8933,9 +8935,14 @@ local function run()
             -- ── honor by day, the lines ──
             recaps[0] = recapOf(0)
             p = show(0)
-            check(p.chart:IsShown() and p.chart.honorLogRectsUsed == 1 + 6 and p.chart.honorLogLabelsUsed["grey/"] == 7, "recap: the chart has a baseline, six bars (a zero day has none) and seven weekdays")
+            check(p.chart:IsShown() and p.chart.honorLogRectsUsed == 1 + 6 and p.chart.honorLogLabelsUsed["grey/"] == 14, "recap: the chart has a baseline, six bars (a zero day has none), seven weekdays and a value for each day")
             check(p.chart:GetWidth() == 180 and p.chart:GetHeight() == 80, "recap: the chart is 180 by 80")
             check(tipText(p.chartTip) == "Honor by day\nTue  1,400\nWed  2,900\nThu  0\nFri  4,500\nSat  2,500\nSun  5,300\nMon  3,900", "recap: the days are in the chart's tooltip")
+            copyRules.recap({ check = check, show = show, recaps = recaps, recapOf = recapOf, tipText = tipText,
+                setReason = function(r) reason = r end,
+                setDays = function(list) for k, h in ipairs(list) do dayList[k].honor = h end end })
+            recaps[0] = recapOf(0)
+            p = show(0)
             check(p.best:IsShown() and p.best.honorLogValue:GetText() == "Alterac Valley, 702 honor" and p.bestTip.honorLogText == "Alterac Valley, 702 honor", "recap: the best game")
             check(p.marksLine:IsShown() and p.markIcons[1].honorLogBG == "AB" and p.markCounts[1]:GetText() == "24" and p.markIcons[2].honorLogBG == "WSG" and p.markCounts[2]:GetText() == "18"
                 and p.markIcons[3].honorLogBG == "AV" and p.markCounts[3]:GetText() == "12" and not p.markIcons[4]:IsShown(), "recap: marks by battleground as icons with counts, most first")
@@ -11550,6 +11557,10 @@ check(secretBeta and secretBeta.weekText == nil and secretBeta.rankTitle == nil,
     check(not ok, "registering COMBAT_LOG_EVENT_UNFILTERED raises in the mock")
 
     check(not printedMatching("HonorLog ERROR"), "an error line was printed: " .. tostring(printedMatching("HonorLog ERROR")))
+    check(not printedMatching("%[HonorLog%]|r Could not start") and not printedMatching("%[HonorLog%]|r Could not save the game"),
+        "an error line was printed: " .. tostring(printedMatching("Could not")))
+    copyRules.run({ check = check, mock = mock, HL = HL, printed = printed, ROOT = ROOT, enter = enter, leave = leave,
+        gainHonor = gainHonor, roster = roster, resetPvP = resetPvP })
 
     -- The embedded LibDataBroker must be the real CallbackHandler-based one:
     -- a stand-in with the same minor version would win LibStub for every addon
