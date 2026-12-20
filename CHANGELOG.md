@@ -1,6 +1,6 @@
 # Changelog
 
-## [2.1.0] - Unreleased
+## [3.0.0] - Unreleased
 
 ### Added
 - **Recommended gear goals**: for each slot, the best PvP reward your class and spec can use, offered when its item level beats what you wear (an empty slot counts most), ranked buyable-now first and then by when you can buy it. The vendor browser opens on "Recommended for you" (the reason, the status and a star on every row; a role chip for a class with several set lines), an empty goal list shows the top three with an Add button each, a "Sort by priority" button puts your goals in the same order, and "What to do next" names the best upgrade you can buy today. The generated gear data carries a role (healer, physical or caster) for every set line and item and the armor each class wears by level. Nothing is added or reordered until you click.
