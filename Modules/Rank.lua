@@ -91,7 +91,7 @@ end
 function Rank:TitleForRank(n, faction)
     n = num(n)
     if not n or n <= 0 then
-        return str(PVP_RANK_0_NAME) or "Unranked"
+        return str(PVP_RANK_0_NAME) or L["Unranked"]
     end
     local first = (Enum and Enum.PvPRanks and num(Enum.PvPRanks.Rank_1)) or 5
     faction = str(faction)
@@ -102,7 +102,7 @@ function Rank:TitleForRank(n, faction)
     if gender and isSecret(gender) then gender = nil end
     local text = GetText and str(call(GetText, key, gender)) or nil
     if text and text ~= "" and text ~= key then return text end
-    return "Rank " .. n
+    return string.format(L["Rank %d"], n)
 end
 
 -- Cumulative points needed to reach rank n (rank 0 is unranked, so rank n costs the
@@ -572,7 +572,7 @@ end
 
 -- "Alterac Valley gave 0 rank points in 3 of 3 games. Your other battlegrounds average 62."
 function Rank:ZeroPointText(entry)
-    local text = string.format(L["%s gave 0 rank points in %d of %d games."], entry.name, entry.zero, entry.games)
+    local text = string.format(L["%s gave 0 Rank Points in %d of %d games."], entry.name, entry.zero, entry.games)
     if entry.otherAverage then
         text = text .. " " .. string.format(L["Your other battlegrounds average %d."], math.floor(entry.otherAverage + 0.5))
     end
@@ -709,8 +709,8 @@ end
 --------------------------------------------------------------------------------
 
 -- The shared alert (Util.lua): sound, centre-screen notice, error-frame line and chat; quiet leaves the notice and the error-frame line to a card.
-function Rank:Announce(text, r, g, b, quiet)
-    HonorLog:Announce(text, r, g, b, quiet)
+function Rank:Announce(text, r, g, b, quiet, silent)
+    HonorLog:Announce(text, r, g, b, quiet, silent)
 end
 
 -- MAJOR_FACTION_RENOWN_LEVEL_CHANGED: one celebration per rank gained.
@@ -721,18 +721,19 @@ function Rank:OnRenownChanged(factionID, newLevel, oldLevel)
     if newLevel and char and (not oldLevel or newLevel > oldLevel) and char.rankCelebrated ~= newLevel then
         char.rankCelebrated = newLevel
         -- the rank-up card says it on screen when it is switched on
+        -- the card carries the sound and the extra lines; with it off only the one chat line and the notice remain
         local card = HonorLog.Moments and HonorLog.Moments:Shows("rankUp")
-        self:Announce(string.format("Rank %d \226\128\148 %s", newLevel, self:TitleForRank(newLevel)), nil, nil, nil, card)
+        self:Announce(string.format(L["Rank %d: %s"], newLevel, self:TitleForRank(newLevel)), nil, nil, nil, card, not card)
         local info = self:GetInfo()
         HonorLog:Fire("HonorLog_RankUp", newLevel, info)
         local nextRank, rewards = self:NextReward(info or { rank = newLevel, seasonMaxRank = MAX_RANK })
-        if nextRank then
+        if nextRank and card then
             local names = {}
-            for _, r in ipairs(rewards) do names[#names + 1] = r.description or r.name or "reward" end
-            print(string.format("|cffffd700[HonorLog]|r Next reward at Rank %d: %s", nextRank, table.concat(names, ", ")))
+            for _, r in ipairs(rewards) do names[#names + 1] = r.description or r.name or L["reward"] end
+            HonorLog:Say(string.format(L["Next reward at Rank %d: %s"], nextRank, table.concat(names, ", ")))
         end
-        local hint = vendorHint()
-        if hint then print("|cffffd700[HonorLog]|r " .. hint) end
+        local hint = card and vendorHint()
+        if hint then HonorLog:Say(hint) end
     end
     self:Refresh()
 end
@@ -744,9 +745,9 @@ function Rank:CheckCapAlert(info)
     if d.settings.rankCapAlert == false then return end
     if d.char.rankCapAlertWeek == info.weekNumber then return end
     d.char.rankCapAlertWeek = info.weekNumber
-    local text = string.format("Weekly rank cap reached (Rank %d).", info.weekCapRank)
+    local text = string.format(L["Weekly rank cap reached (Rank %d)."], info.weekCapRank)
     if info.weekCapRank < info.seasonMaxRank then
-        text = string.format("Weekly rank cap reached (Rank %d). Rank %d opens in %s",
+        text = string.format(L["Weekly rank cap reached (Rank %d). Rank %d opens in %s."],
             info.weekCapRank, info.weekCapRank + 1, Rank.FormatSpan(info.secondsToWeeklyReset))
     end
     self:Announce(text)
@@ -812,7 +813,7 @@ function Rank:BrokerText()
     if not settings or settings.ldbFormat ~= "rank" then return nil end
     local info = self:GetInfo()
     if not info then return nil end
-    local head = info.rank > 0 and string.format("R%d %s", info.rank, info.title) or info.title
+    local head = info.rank > 0 and string.format(L["R%d %s"], info.rank, info.title) or info.title
     local text = string.format("%s \194\183 %d%%", head, math.floor(info.percent))
     if info.gate and info.gate.blocking then
         text = text .. " \194\183 " .. string.format(L["needs level %d"], info.gate.level)
@@ -820,7 +821,7 @@ function Rank:BrokerText()
     return text
 end
 
-local TAG_TEXT = { cap = "cap", pace = "pace", season = "season", reached = "reached",
+local TAG_TEXT = { cap = L["cap"], pace = L["pace"], season = L["season"], reached = L["reached"],
     level = L["level"], nopoints = L["no points"] }
 Rank.TAG_TEXT = TAG_TEXT
 
@@ -828,7 +829,7 @@ Rank.TAG_TEXT = TAG_TEXT
 -- nil when there is nothing to say (reached, or a season plan with no date).
 function Rank.PlanWhen(plan)
     if plan.limitedBy == "level" then return string.format(L["after level %d"], plan.gateLevel) end
-    if plan.limitedBy == "nopoints" then return L["no estimate: your games give no rank points"] end
+    if plan.limitedBy == "nopoints" then return L["no estimate: your games give no Rank Points"] end
     if plan.date then return Rank.FormatDate(plan.date) end
     return nil
 end
@@ -836,12 +837,12 @@ end
 -- "~120 games", or nil when the plan has no games figure (no points, or a level gate).
 function Rank.PlanGames(plan)
     if plan.gamesNeeded == nil or plan.limitedBy == "level" then return nil end
-    return "~" .. commas(plan.gamesNeeded) .. " games"
+    return string.format(L["about %s games"], commas(plan.gamesNeeded))
 end
 
 local function planLine(self, plan)
-    if plan.reached then return "reached" end
-    local parts = { commas(plan.pointsNeeded) .. " pts" }
+    if plan.reached then return L["reached"] end
+    local parts = { string.format(L["%s Rank Points"], commas(plan.pointsNeeded)) }
     parts[#parts + 1] = Rank.PlanGames(plan)
     parts[#parts + 1] = Rank.PlanWhen(plan)
     if plan.limitedBy ~= "nopoints" then parts[#parts + 1] = "(" .. (TAG_TEXT[plan.limitedBy] or "?") .. ")" end
@@ -853,25 +854,25 @@ function Rank:AddTooltipLines(tooltip)
     local info = self:GetInfo()
     if not info then return false end
     local pace = self:GetPace()
-    local head = info.rank > 0 and string.format("Rank %d \226\128\148 %s", info.rank, info.title) or info.title
+    local head = info.rank > 0 and string.format(L["Rank %d: %s"], info.rank, info.title) or info.title
     tooltip:AddLine(head, 1, 0.82, 0)
     if info.gate and info.gate.blocking then tooltip:AddLine(self:GateText(info.gate), 1, 0.55, 0.2, true) end
     if info.threshold > 0 then
-        tooltip:AddDoubleLine("Progress", string.format("%s / %s (%d%%)", commas(info.points),
+        tooltip:AddDoubleLine(L["Progress"], string.format("%s / %s (%d%%)", commas(info.points),
             commas(info.threshold), math.floor(info.percent)), 1, 1, 1, 1, 1, 1)
     end
     if info.weekCapRank > 0 then
-        local capText = "Rank " .. info.weekCapRank
-        if info.capped then capText = capText .. " (reached)"
-        elseif info.pointsLeftThisWeek then capText = capText .. " (" .. commas(info.pointsLeftThisWeek) .. " pts left)" end
-        tooltip:AddDoubleLine("This week's cap", capText, 1, 1, 1, 1, 0.82, 0)
+        local capText = string.format(L["Rank %d"], info.weekCapRank)
+        if info.capped then capText = capText .. " " .. L["(reached)"]
+        elseif info.pointsLeftThisWeek then capText = capText .. " " .. string.format(L["(%s Rank Points left)"], commas(info.pointsLeftThisWeek)) end
+        tooltip:AddDoubleLine(L["This week's cap"], capText, 1, 1, 1, 1, 0.82, 0)
     end
 
     local shown = 0
     for n = info.rank + 1, info.seasonMaxRank do
-        if shown == 0 then tooltip:AddLine(" ") tooltip:AddLine("Next ranks" .. (pace.estimated and " (estimate)" or ""), 0.7, 0.7, 0.8) end
+        if shown == 0 then tooltip:AddLine(" ") tooltip:AddLine(pace.estimated and L["Next ranks (estimate)"] or L["Next ranks"], 0.7, 0.7, 0.8) end
         local plan = self:PlanToRank(n, info, pace)
-        tooltip:AddDoubleLine(string.format("R%d %s", n, self:TitleForRank(n)), planLine(self, plan), 1, 1, 1, 0.8, 0.8, 0.85)
+        tooltip:AddDoubleLine(string.format(L["R%d %s"], n, self:TitleForRank(n)), planLine(self, plan), 1, 1, 1, 0.8, 0.8, 0.85)
         shown = shown + 1
         if shown >= 3 then break end
     end
@@ -879,19 +880,19 @@ function Rank:AddTooltipLines(tooltip)
     local nextRank, rewards = self:NextReward(info)
     if nextRank then
         tooltip:AddLine(" ")
-        tooltip:AddLine("Next reward: Rank " .. nextRank, 0.7, 0.7, 0.8)
+        tooltip:AddLine(string.format(L["Next reward: Rank %d"], nextRank), 0.7, 0.7, 0.8)
         for _, r in ipairs(rewards) do
             local icon = r.icon and ("|T" .. tostring(r.icon) .. ":14:14:0:0|t ") or ""
-            tooltip:AddLine(icon .. (r.description or r.name or "Reward"), 1, 1, 1)
+            tooltip:AddLine(icon .. (r.description or r.name or L["Reward"]), 1, 1, 1)
         end
     end
 
     tooltip:AddLine(" ")
     if info.secondsToSeasonEnd > 0 then
-        tooltip:AddDoubleLine("Season ends in", Rank.FormatSpan(info.secondsToSeasonEnd), 1, 1, 1, 0.8, 0.8, 0.85)
+        tooltip:AddDoubleLine(L["Season ends in"], Rank.FormatSpan(info.secondsToSeasonEnd), 1, 1, 1, 0.8, 0.8, 0.85)
     end
     if info.secondsToWeeklyReset > 0 then
-        tooltip:AddDoubleLine("Weekly reset in", Rank.FormatSpan(info.secondsToWeeklyReset), 1, 1, 1, 0.8, 0.8, 0.85)
+        tooltip:AddDoubleLine(L["Weekly reset in"], Rank.FormatSpan(info.secondsToWeeklyReset), 1, 1, 1, 0.8, 0.8, 0.85)
     end
     return true
 end
@@ -902,69 +903,69 @@ local function say(text) HonorLog:Say(text) end
 function Rank:PrintSlash(arg)
     local info = self:GetInfo()
     if not info then
-        say("No PvP rank data from the client yet.")
+        say(L["No PvP rank data from the client yet."])
         return
     end
     local pace = self:GetPace()
     local target = tonumber(arg and arg:match("%d+"))
     if target then
         local plan = self:PlanToRank(target, info, pace)
-        local title = string.format("Rank %d %s", plan.target, self:TitleForRank(plan.target))
+        local title = string.format(L["Rank %d: %s"], plan.target, self:TitleForRank(plan.target))
         if plan.reached then
-            say(title .. ": already reached.")
+            say(string.format(L["%s: already reached."], title))
         elseif plan.limitedBy == "level" then
-            say(string.format(L["%s: %s points to go, after level %d."], title, commas(plan.pointsNeeded), plan.gateLevel))
+            say(string.format(L["%s: %s Rank Points to go, after level %d."], title, commas(plan.pointsNeeded), plan.gateLevel))
             say(self:GateText(info.gate))
         elseif plan.limitedBy == "nopoints" then
-            say(string.format(L["%s: %s points to go. No estimate: your games give no rank points."], title, commas(plan.pointsNeeded)))
+            say(string.format(L["%s: %s Rank Points to go. No estimate: your games give no Rank Points."], title, commas(plan.pointsNeeded)))
         elseif plan.limitedBy == "season" and not plan.date then
-            say(string.format("%s: %s points to go, but this season tops out at Rank %d.",
+            say(string.format(L["%s: %s Rank Points to go, but this season tops out at Rank %d."],
                 title, commas(plan.pointsNeeded), info.seasonMaxRank))
         else
-            say(string.format("%s: %s points, about %s games%s. Earliest by cap: %s. At your pace: %s. Limited by %s.",
-                title, commas(plan.pointsNeeded), commas(plan.gamesNeeded), pace.estimated and " (estimate)" or "",
-                plan.earliestDateByCap and (plan.earliestDateByCap <= time() and "now" or Rank.FormatDate(plan.earliestDateByCap)) or "never this season",
-                plan.projectedDateAtPace and Rank.FormatDate(plan.projectedDateAtPace) or "no games lately",
+            say(string.format(L["%s: %s Rank Points, about %s games%s. Earliest by cap: %s. At your pace: %s. Limited by %s."],
+                title, commas(plan.pointsNeeded), commas(plan.gamesNeeded), pace.estimated and (" " .. L["(estimate)"]) or "",
+                plan.earliestDateByCap and (plan.earliestDateByCap <= time() and L["now"] or Rank.FormatDate(plan.earliestDateByCap)) or L["never this season"],
+                plan.projectedDateAtPace and Rank.FormatDate(plan.projectedDateAtPace) or L["no games lately"],
                 TAG_TEXT[plan.limitedBy] or "?"))
         end
         return
     end
 
-    local head = info.rank > 0 and string.format("Rank %d %s", info.rank, info.title) or info.title
+    local head = info.rank > 0 and string.format(L["Rank %d: %s"], info.rank, info.title) or info.title
     if info.gate and info.gate.blocking then say(self:GateText(info.gate)) end
     if info.threshold > 0 then
-        say(string.format("%s: %s / %s (%d%%), %s points in total.", head, commas(info.points),
+        say(string.format(L["%s: %s / %s (%d%%), %s Rank Points in total."], head, commas(info.points),
             commas(info.threshold), math.floor(info.percent), commas(info.totalPoints)))
     else
-        say(string.format("%s: %s points in total.", head, commas(info.totalPoints)))
+        say(string.format(L["%s: %s Rank Points in total."], head, commas(info.totalPoints)))
     end
     if info.weekCapRank > 0 then
         if info.capped then
-            say(string.format("Week %d cap: Rank %d reached. %s", info.weekNumber, info.weekCapRank,
+            say(string.format(L["Week %d cap: Rank %d reached. %s"], info.weekNumber, info.weekCapRank,
                 info.weekCapRank < info.seasonMaxRank and
-                    string.format("Rank %d opens in %s.", info.weekCapRank + 1, Rank.FormatSpan(info.secondsToWeeklyReset)) or ""))
+                    string.format(L["Rank %d opens in %s."], info.weekCapRank + 1, Rank.FormatSpan(info.secondsToWeeklyReset)) or ""))
         else
-            say(string.format("Week %d cap: Rank %d, %s points to go. Next cap in %s.", info.weekNumber,
+            say(string.format(L["Week %d cap: Rank %d, %s Rank Points to go. Next cap in %s."], info.weekNumber,
                 info.weekCapRank, commas(info.pointsLeftThisWeek or 0), Rank.FormatSpan(info.secondsToWeeklyReset)))
         end
     end
-    if info.secondsToSeasonEnd > 0 then say("Season ends in " .. Rank.FormatSpan(info.secondsToSeasonEnd) .. ".") end
+    if info.secondsToSeasonEnd > 0 then say(string.format(L["Season ends in %s."], Rank.FormatSpan(info.secondsToSeasonEnd))) end
     local nextRank, rewards = self:NextReward(info)
     if nextRank then
         local names = {}
-        for _, r in ipairs(rewards) do names[#names + 1] = r.description or r.name or "reward" end
-        say(string.format("Next reward at Rank %d: %s", nextRank, table.concat(names, ", ")))
+        for _, r in ipairs(rewards) do names[#names + 1] = r.description or r.name or L["reward"] end
+        say(string.format(L["Next reward at Rank %d: %s"], nextRank, table.concat(names, ", ")))
     end
     for _, entry in ipairs(self:GetZeroPointBattlegrounds()) do say(self:ZeroPointText(entry)) end
-    if pace.noPoints then say(L["Your measured games give no rank points, so there is no pace to plan with."]) end
-    say(string.format("Pace: %d per win, %d per loss, %d%% wins, %.1f games a day%s.", math.floor(pace.pointsPerWin + 0.5),
+    if pace.noPoints then say(L["Your measured games give no Rank Points, so there is no pace to plan with."]) end
+    say(string.format(L["Pace: %d per win, %d per loss, %d%% wins, %.1f games a day%s."], math.floor(pace.pointsPerWin + 0.5),
         math.floor(pace.pointsPerLoss + 0.5), math.floor(pace.winRate * 100 + 0.5), pace.gamesPerDay,
-        pace.estimated and " (estimate: fewer than " .. MIN_MEASURED .. " measured games)" or ""))
+        pace.estimated and (" " .. string.format(L["(estimate: fewer than %d measured games)"], MIN_MEASURED)) or ""))
     if info.rank < info.seasonMaxRank then
         local plan = self:PlanToRank(info.rank + 1, info, pace)
         local games = Rank.PlanGames(plan)
-        say(string.format("Rank %d: %s points, %s%s (%s).", plan.target, commas(plan.pointsNeeded),
-            games and (games:gsub("^~", "about ") .. ", ") or "", Rank.PlanWhen(plan) or "no date",
+        say(string.format(L["Rank %d: %s Rank Points, %s%s (%s)."], plan.target, commas(plan.pointsNeeded),
+            games and (games .. ", ") or "", Rank.PlanWhen(plan) or L["no date"],
             TAG_TEXT[plan.limitedBy] or "?"))
     end
 end

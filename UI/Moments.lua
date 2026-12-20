@@ -589,7 +589,7 @@ local function buildReport(state)
         text = str(text) or ""
         -- a plain "+108" under the same "+108" says nothing: the note is for the cases that need words
         local rankNote = (tone == "earned" and not record.rankCappedDuring) and "" or text
-        setTile(rankTile, L["Rank points"], (points and points > 0) and ("+" .. commas(points)) or (points == 0 and "0" or "-"),
+        setTile(rankTile, L["Rank Points"], (points and points > 0) and ("+" .. commas(points)) or (points == 0 and "0" or "-"),
             rankNote, text, "white", tone == "blocked" and "orange" or "grey")
 
         local marks = num(record.marks)
@@ -825,7 +825,7 @@ local function buildRankUp(state)
             local plan = safe(HonorLog.Rank.PlanToRank, HonorLog.Rank, target, type(info) == "table" and info or nil, pace)
             games = type(plan) == "table" and str(HonorLog.Rank.PlanGames(plan)) or nil
         end
-        p.nextLine:SetText(games and string.format(L["at %s points, %s"], points, games) or string.format(L["at %s points"], points))
+        p.nextLine:SetText(games and string.format(L["at %s Rank Points, %s"], points, games) or string.format(L["at %s Rank Points"], points))
         p.nextTarget = target
     end }
 
@@ -1064,6 +1064,14 @@ local VALUE_W = 194
 local MARK_SLOTS, UNLOCK_SLOTS = 5, 3
 local ICON_W = 20
 
+-- 950 as "950", 1,400 as "1.4k", 14,250 as "14k": the short form of a day's honor over its bar.
+local function thousands(n)
+    n = math.floor((num(n) or 0) + 0.5)
+    if n < 1000 then return tostring(n) end
+    if n < 10000 then return (string.format("%.1fk", n / 1000):gsub("%.0k", "k")) end
+    return string.format("%dk", math.floor(n / 1000 + 0.5))
+end
+
 local function buildRecap(state)
     local p, inner = state.parts, state.inner
     local fills = state.fills
@@ -1114,7 +1122,7 @@ local function buildRecap(state)
         p.subTip.honorLogText = text
     end }
 
-    -- tiles: games, honor, rank points, marks
+    -- tiles: games, honor, Rank Points, marks
     local row = newSection(state, TILE_H)
     p.row = row
     p.tiles = {}
@@ -1161,7 +1169,7 @@ local function buildRecap(state)
         -- rank points, and the reason when the week gave none
         local gained = num(recap.rankGained)
         local reason = safe(HonorLog.GetWeekRankReason, HonorLog, week)
-        local value, note, noteColor = "-", L["not measured"], "grey"
+        local value, note, noteColor, tip = "-", L["not measured"], "grey", nil
         if gained and gained > 0 then
             value, note = "+" .. commas(gained), ""
         elseif gained or reason then
@@ -1172,9 +1180,13 @@ local function buildRecap(state)
                 noteColor = "orange"
             elseif reason == "cap" then
                 note, noteColor = L["Weekly cap reached"], "orange"
+            elseif played == 0 then
+                note, tip = L["No games played"], L["You played no games this week."]
+            else
+                note, tip = L["Games gave none"], L["The games this week gave no Rank Points."]
             end
         end
-        setTile(t[3], L["Rank points"], value, note, note, "white", noteColor)
+        setTile(t[3], L["Rank Points"], value, note, tip or note, "white", noteColor)
         fitValue(t[3].value, valueRoom, "white")
 
         -- marks, with the battleground in the note when there is one
@@ -1241,7 +1253,7 @@ local function buildRecap(state)
         if not week then under:Hide() return end
         local shown = 0
 
-        -- honor by day: bars and a weekday under each; the values are in the tooltip
+        -- honor by day: bars with the value above each and a weekday under each; the tooltip has them too
         local days = safe(HonorLog.GetHonorDaysBetween, HonorLog, week.start, week.finish)
         local chartOn = type(days) == "table" and #days > 0
         p.chart:Clear()
@@ -1253,6 +1265,11 @@ local function buildRecap(state)
             local barW = math.max(4, slot - 6)
             local top = 0
             for _, d in ipairs(days) do top = math.max(top, num(d.honor) or 0) end
+            -- the value above each bar: whole numbers while they fit the slot, else thousands for every bar
+            local fits = true
+            for _, d in ipairs(days) do
+                if #commas(num(d.honor) or 0) * Kit.CHAR_W[10] > slot then fits = false end
+            end
             local gold = Kit.COLORS.gold
             p.chart:Rect(0, CHART_BASE, CHART_W, 1, 0.43, 0.42, 0.38, 1)
             local tip = { L["Honor by day"] }
@@ -1260,8 +1277,11 @@ local function buildRecap(state)
                 local honor = num(d.honor) or 0
                 local x = (i - 1) * slot + math.floor((slot - barW) / 2)
                 if honor > 0 and top > 0 then
-                    local h = math.max(2, math.floor(honor / top * (CHART_H - CHART_BASE - 4)))
+                    local h = math.max(2, math.floor(honor / top * (CHART_H - CHART_BASE - 16)))
                     p.chart:Rect(x, CHART_BASE + 1, barW, h, gold[1], gold[2], gold[3], 1)
+                    p.chart:Label(x + barW / 2, CHART_BASE + 1 + h + 7, fits and commas(honor) or thousands(honor), "grey")
+                else
+                    p.chart:Label(x + barW / 2, CHART_BASE + 8, "0", "grey")
                 end
                 p.chart:Label(x + barW / 2, 6, str(d.label) or "", "grey")
                 tip[#tip + 1] = (str(d.label) or "") .. "  " .. commas(honor)

@@ -87,8 +87,9 @@ end
 -- Sound, centre-screen notice, error-frame line and chat: the same four steps
 -- the goal, rank-cap and honor-cap alerts use. quiet (true) keeps the sound and the chat line and leaves the
 -- notice and the error-frame line out, for a moment that shows a card (UI/Moments.lua) instead.
-function HonorLog:Announce(text, r, g, b, quiet)
-    PlaySound(878)
+-- silent (true) leaves the sound out, for a moment whose card is switched off.
+function HonorLog:Announce(text, r, g, b, quiet, silent)
+    if not silent then PlaySound(878) end
     if not quiet then
         if RaidNotice_AddMessage and RaidBossEmoteFrame then
             RaidNotice_AddMessage(RaidBossEmoteFrame, "|cffffd700" .. text .. "|r", ChatTypeInfo["RAID_WARNING"])
