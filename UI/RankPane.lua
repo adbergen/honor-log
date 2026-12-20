@@ -65,7 +65,7 @@ local function build(root)
         p.line:SetAtlas("UI-Character-Info-Honor-LevelBG")
         p.line:SetSize(180, 12)
     else
-        p.line:SetColorTexture(0.85, 0.66, 0.23, 0.8)
+        Kit:Paint(p.line, Kit.SURFACES.accent, 0.8)
         p.line:SetSize(180, 1)
     end
     for _, fs in ipairs({ p.season, p.rank }) do

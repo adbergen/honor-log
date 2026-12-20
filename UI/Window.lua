@@ -177,7 +177,7 @@ function Window:Build()
     -- On the drag strip, which sits above the template's title bar art.
     local bar = frame.honorLogDrag or frame
     self.leftText = Kit:Text(bar, "grey")
-    self.leftText:SetPoint("TOPLEFT", frame, "TOPLEFT", 68, -7)
+    self.leftText:SetPoint("TOPLEFT", frame, "TOPLEFT", 112, -7) -- clear of the portrait frame's gold arc, which reaches about 105 px along the title bar
     self.rightText = Kit:Text(bar, "grey")
     self.rightText:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -30, -7)
     self.rightText:SetJustifyH("RIGHT")

@@ -33,6 +33,45 @@ Kit.COLORS = {
     line = { 0.43, 0.42, 0.38 },
 }
 
+-- Surfaces and washes (design.md 3.1). stripe, hover and selected carry their alpha as the fourth value.
+Kit.SURFACES = {
+    ground = { 0.06, 0.055, 0.05 },
+    groundRaised = { 0.07, 0.065, 0.06 },
+    stripe = { 1, 1, 1, 0.04 },
+    hover = { 1, 1, 1, 0.06 },
+    selected = { 0.5, 0.08, 0.06, 0.5 },
+    accent = { 0.85, 0.66, 0.23 },
+}
+
+-- Pixel width of one character per font size; layout code sizes fixed texts from these.
+Kit.CHAR_W = { [10] = 5.2, [12] = 6.3, [16] = 8.4, [22] = 12 }
+
+-- Paints a texture with a colour token (a COLORS or SURFACES entry); alpha overrides the token's own.
+function Kit:Paint(texture, color, alpha)
+    texture:SetColorTexture(color[1], color[2], color[3], alpha or color[4] or 1)
+end
+
+-- Colours a font string with a COLORS token.
+function Kit:PaintText(fontString, color)
+    fontString:SetTextColor(color[1], color[2], color[3])
+end
+
+-- Gives a row its alternate-row stripe texture (row.stripe); the caller shows it on every other row.
+function Kit:Stripe(row)
+    row.stripe = row:CreateTexture(nil, "BACKGROUND")
+    row.stripe:SetAllPoints(row)
+    Kit:Paint(row.stripe, Kit.SURFACES.stripe)
+    return row.stripe
+end
+
+-- Gives a button the shared row hover highlight and returns it.
+function Kit:Hover(button)
+    local hl = button:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetAllPoints(button)
+    Kit:Paint(hl, Kit.SURFACES.hover)
+    return hl
+end
+
 -- Colour escape for inline text ("|cffffd100...|r").
 function Kit:Hex(name)
     local c = self.COLORS[name] or self.COLORS.white
@@ -229,7 +268,8 @@ function Kit:Window(name, width, height)
 
     local titleText, portrait
     if not chrome then
-        fill(frame, 0.06, 0.055, 0.05, 0.97)
+        local g = Kit.SURFACES.ground
+        fill(frame, g[1], g[2], g[3], 0.97)
         Kit:Edges(frame, 0.45, 0.42, 0.38, 1)
         local strip = frame:CreateTexture(nil, "BORDER")
         strip:SetPoint("TOPLEFT", frame, "TOPLEFT", 1, -1)
@@ -242,7 +282,7 @@ function Kit:Window(name, width, height)
         local ring = frame:CreateTexture(nil, "ARTWORK", nil, 1)
         ring:SetSize(60, 60)
         ring:SetPoint("TOPLEFT", frame, "TOPLEFT", -8, 10)
-        ring:SetColorTexture(0.85, 0.66, 0.23, 1)
+        Kit:Paint(ring, Kit.SURFACES.accent)
         portrait = frame:CreateTexture(nil, "ARTWORK", nil, 2)
         portrait:SetSize(54, 54)
         portrait:SetPoint("CENTER", ring, "CENTER", 0, 0)
@@ -315,7 +355,7 @@ function Kit:Window(name, width, height)
     content:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -6, 6)
     -- Its own dark ground: PortraitFrameBaseTemplate draws no background (the Character window adds its
     -- own), and the screens only paint their panes and boxes.
-    content.honorLogBg = fill(content, 0.07, 0.065, 0.06, 1)
+    content.honorLogBg = fill(content, Kit.SURFACES.groundRaised[1], Kit.SURFACES.groundRaised[2], Kit.SURFACES.groundRaised[3], 1)
     frame.honorLogContent = content
     return frame
 end
@@ -328,7 +368,7 @@ end
 function Kit:Inset(parent)
     local frame, template = Kit:CreateTemplated("Frame", nil, parent, "InsetFrameTemplate")
     if not template then
-        fill(frame, 0.06, 0.055, 0.05, 0.9)
+        fill(frame, Kit.SURFACES.ground[1], Kit.SURFACES.ground[2], Kit.SURFACES.ground[3], 0.9)
         Kit:Edges(frame, 0.24, 0.23, 0.22, 1)
     end
     frame.honorLogTemplate = template or false
@@ -1723,7 +1763,7 @@ function Kit:Card(name, width)
     card:EnableMouse(true)
     card:Hide()
     -- opaque: at 0.97 the game's zone name ("Mulgore") showed through the card (seen in game)
-    fill(card, 0.06, 0.055, 0.05, 1)
+    fill(card, Kit.SURFACES.ground[1], Kit.SURFACES.ground[2], Kit.SURFACES.ground[3], 1)
     Kit:Edges(card, gold[1], gold[2], gold[3], 1)
 
     local strip = card:CreateTexture(nil, "BORDER")
