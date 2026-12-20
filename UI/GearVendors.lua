@@ -96,7 +96,7 @@ function GearVendors.Stack(child, makers) return Kit:Stack(child, makers) end
 function GearVendors.AddChosenMarks(row)
     row.wash = row:CreateTexture(nil, "BACKGROUND")
     row.wash:SetAllPoints(row)
-    Kit:Paint(row.wash, Kit.SURFACES.selected, 0.45)
+    Kit:Paint(row.wash, Kit.SURFACES.selected)
     row.wash:Hide()
     row.edge = row:CreateTexture(nil, "ARTWORK")
     row.edge:SetPoint("TOPLEFT", row, "TOPLEFT", 0, 0)
