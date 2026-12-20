@@ -11524,6 +11524,9 @@ check(secretBeta and secretBeta.weekText == nil and secretBeta.rankTitle == nil,
         HL.db.char.recommendRole, HL.db.char.goals.items = saved.role, saved.goals
     end)()
 
+    -- The probe's widget, nearby-player and duel recording (its own spec file).
+    dofile(ROOT .. "/Tests/spec_probe.lua")({ HonorLog = HL, mock = mock, check = check, printed = printed })
+
     -- The mock's registration rules are live: the restricted event raises.
     local ok = pcall(UIParent.RegisterEvent, UIParent, "COMBAT_LOG_EVENT_UNFILTERED")
     check(not ok, "registering COMBAT_LOG_EVENT_UNFILTERED raises in the mock")
