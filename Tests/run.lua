@@ -3682,11 +3682,11 @@ local function run()
                 "tracker: closing it says in chat every way to bring it back")
 
             HL:ShowContextMenu()
-            check(mock.pickDropdown(_G.HonorLogContextMenu, "Show Small Tracker") and mini:IsShown() and HL.db.settings.frameVisible == true,
+            check(mock.pickDropdown(_G.HonorLogContextMenu, "Show small tracker") and mini:IsShown() and HL.db.settings.frameVisible == true,
                 "tracker: the minimap button's menu brings it back")
             before = #printed
             HL:ShowContextMenu()
-            mock.pickDropdown(_G.HonorLogContextMenu, "Hide Small Tracker")
+            mock.pickDropdown(_G.HonorLogContextMenu, "Hide small tracker")
             check(not mini:IsShown() and HL.db.settings.frameVisible == false, "tracker: the same entry hides it")
             check(#printed == before, "tracker: hiding it from the menu prints nothing")
 

@@ -1402,12 +1402,12 @@ function HonorLog:HandleSlashCommand(msg)
                             elseif row.kind == "marks" then pieces[#pieces + 1] = string.format(L["%d %s marks"], row.remaining, row.bg)
                             elseif row.kind == "gold" then pieces[#pieces + 1] = L["gold"]
                             elseif row.kind == "level" then pieces[#pieces + 1] = string.format(L["Level %d"], row.needed)
-                            elseif row.kind == "rank" then pieces[#pieces + 1] = string.format(L["rank %d"], row.needed)
+                            elseif row.kind == "rank" then pieces[#pieces + 1] = string.format(L["Rank %d"], row.needed)
                             elseif row.kind == "rep" then pieces[#pieces + 1] = string.format(L["%s reputation"], row.standingName or L["standing"]) end
                         end
                         status = string.format(L["needs %s"], table.concat(pieces, ", "))
                         if goal.readyDate then status = status .. ", " .. string.format(L["ready %s"], date("%b %d", goal.readyDate))
-                        elseif goal.readyText then status = status .. ", " .. goal.readyText end
+                        elseif goal.readyText then status = status .. ". " .. goal.readyText end
                     end
                     print(string.format("  %d. %s%s|r - %s", i, statusColor, goal.name, status))
                 end

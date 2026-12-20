@@ -216,6 +216,7 @@ New settings, each with its default:
 | `chatAfterGame` | true | the one chat line after each game (existing behaviour, now with a setting) |
 | `tooltipHistory` | true | history lines on player tooltips (read-only, nothing appears unasked) |
 | `askedOnce` | {} | which one-time questions were answered |
+| `lastSeenVersion` | nil | the version the account last ran; a change prints the one "Updated to version" line, a fresh install stores it silently |
 
 ### 6.2 Ledger (`Modules/Ledger.lua`)
 - It records each change as it happens:

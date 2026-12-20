@@ -122,13 +122,17 @@ return {
                 end
             end
             check(#bare == 0, rel .. ": a string skips the string table at line " .. table.concat(bare, ", "))
-            local keys = 0
+            -- one check per rule per file, naming every key that breaks it
+            local keys, bang, dash, lower = 0, {}, {}, {}
             for key in text:gmatch('L%["([^"]*)"%]') do
                 keys = keys + 1
-                check(not key:find("!", 1, true), rel .. ": no exclamation mark in the key: " .. key)
-                check(not key:find("\226\128\148", 1, true) and not key:find("\\226\\128\\148", 1, true), rel .. ": no em dash in the key: " .. key)
-                check(not key:find("[Rr]ank points"), rel .. ": 'Rank Points' is capitalised in the key: " .. key)
+                if key:find("!", 1, true) then bang[#bang + 1] = key end
+                if key:find("\226\128\148", 1, true) or key:find("\\226\\128\\148", 1, true) then dash[#dash + 1] = key end
+                if key:find("[Rr]ank points") then lower[#lower + 1] = key end
             end
+            check(#bang == 0, rel .. ": no exclamation mark in a key: " .. table.concat(bang, " | "))
+            check(#dash == 0, rel .. ": no em dash in a key: " .. table.concat(dash, " | "))
+            check(#lower == 0, rel .. ": 'Rank Points' is capitalised in every key: " .. table.concat(lower, " | "))
             check(keys > 0, rel .. ": has keys in the string table")
         end
     end,
