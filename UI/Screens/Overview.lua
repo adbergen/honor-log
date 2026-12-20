@@ -346,7 +346,14 @@ local function goalRow(row)
         entry.label = string.format(L["%s marks"], HonorLog:GetBGDisplayName(row.bg))
         entry.value, entry.bg = string.format("%d / %d", have or 0, need or 0), row.bg
     elseif kind == "rank" then
-        entry.label, entry.value = L["Rank"], string.format("%s / %s", have and tostring(have) or L["unknown"], tostring(need or L["unknown"]))
+        if have and need then
+            entry.value = string.format("%d / %d", have, need)
+        elseif need then
+            entry.value = string.format(L["Needs rank %d"], need)
+        else
+            return nil
+        end
+        entry.label = L["Rank"]
         if not met then entry.tone = "red" end
     elseif kind == "level" then
         entry.label, entry.value = L["Level"], string.format("%d / %d", have or 0, need or 0)
@@ -357,7 +364,11 @@ local function goalRow(row)
     elseif kind == "rep" then
         entry.label = str(row.factionName) or L["Reputation"]
         local names = HonorLog.STANDING_NAMES or {}
-        entry.value = string.format(L["%s / %s"], names[have] or L["unknown"], str(row.standingName) or names[need] or L["unknown"])
+        local needName = str(row.standingName) or names[need]
+        if not needName then return nil end
+        -- Standing is read from the client only once the faction is known to the character.
+        entry.value = names[have] and string.format(L["%s / %s"], names[have], needName)
+            or string.format(L["Needs %s"], needName)
     else
         return nil
     end
